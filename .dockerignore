@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/dist
+**/.next
+**/.expo
+**/.vercel
+**/.env
+**/.env.*
+!**/.env.example
+backend/.data
+mobile/android
+mobile/ios

@@ -1,0 +1,259 @@
+import {
+  resolvePermissions,
+  type LoginResponseDTO,
+  type MembershipDTO,
+  type OtpVerifyInput,
+  type RefreshResponseDTO,
+  type SessionInfoDTO,
+  type SwitchMembershipResponseDTO,
+  type UserDTO,
+} from '@atlease/shared';
+import type { Types } from 'mongoose';
+import { env } from '../../config/env';
+import type { AuthContext } from '../../lib/auth-context';
+import { randomToken, safeEqual, sha256 } from '../../lib/crypto';
+import { forbidden, notFound, unauthorized } from '../../lib/errors';
+import { idOf, isDuplicateKeyError, isObjectIdString } from '../../lib/ids';
+import { signAccessToken } from '../../lib/jwt';
+import { DeviceToken, Membership, Organization, Session, User, type SessionDoc } from '../../models/identity';
+import { verifyOtp } from './otp.service';
+
+/** A parallel request may still present the previous refresh token for this long after rotation. */
+const REFRESH_GRACE_MS = 30_000;
+
+interface RequestMeta {
+  ip?: string | undefined;
+  userAgent?: string | undefined;
+}
+
+export function toUserDTO(user: {
+  _id: Types.ObjectId;
+  phone: string;
+  name?: string | null | undefined;
+  email?: string | null | undefined;
+}): UserDTO {
+  return { id: idOf(user._id), phone: user.phone, name: user.name ?? null, email: user.email ?? null };
+}
+
+export async function listMembershipDTOs(userId: Types.ObjectId | string): Promise<MembershipDTO[]> {
+  const memberships = await Membership.find({ userId, status: 'active' }).sort({ createdAt: 1 }).lean();
+  const orgs = await Organization.find({ _id: { $in: memberships.map((m) => m.organizationId) } })
+    .select('name status')
+    .lean();
+  const orgById = new Map(orgs.map((o) => [idOf(o._id), o]));
+
+  return memberships.flatMap((m): MembershipDTO[] => {
+    const org = orgById.get(idOf(m.organizationId));
+    if (!org) return [];
+    return [
+      {
+        id: idOf(m._id),
+        role: m.role,
+        status: m.status,
+        organization: { id: idOf(org._id), name: org.name, status: org.status },
+        hostelAccess: m.hostelAccess,
+        hostelIds: m.hostelIds.map(idOf),
+        permissions: resolvePermissions(m.role, m.extraPermissions, m.revokedPermissions),
+        studentId: m.studentId ? idOf(m.studentId) : null,
+      },
+    ];
+  });
+}
+
+function pickDefaultMembership(memberships: MembershipDTO[], preferredId: string | null): string | null {
+  if (preferredId && memberships.some((m) => m.id === preferredId)) return preferredId;
+  return memberships.find((m) => m.role === 'owner')?.id ?? memberships[0]?.id ?? null;
+}
+
+async function findOrCreateUser(phone: string) {
+  const existing = await User.findOne({ phone });
+  if (existing) return { user: existing, isNew: false };
+  try {
+    return { user: await User.create({ phone }), isNew: true };
+  } catch (err) {
+    // Two logins for a new number at the same moment: use the one that won.
+    if (!isDuplicateKeyError(err)) throw err;
+    const user = await User.findOne({ phone });
+    if (!user) throw err;
+    return { user, isNew: false };
+  }
+}
+
+const refreshExpiry = (from: Date) => new Date(from.getTime() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000);
+
+async function accessTokenForSession(session: SessionDoc): Promise<string> {
+  let mid: string | undefined;
+  if (session.activeMembershipId) {
+    const stillActive = await Membership.exists({
+      _id: session.activeMembershipId,
+      userId: session.userId,
+      status: 'active',
+    });
+    if (stillActive) mid = idOf(session.activeMembershipId);
+  }
+  return signAccessToken({ sub: idOf(session.userId), sid: session.id, mid });
+}
+
+export async function loginWithOtp(input: OtpVerifyInput, meta: RequestMeta): Promise<LoginResponseDTO> {
+  await verifyOtp(input.phone, input.code);
+
+  const { user, isNew } = await findOrCreateUser(input.phone);
+  if (user.status !== 'active') throw forbidden('This account is disabled', 'ACCOUNT_DISABLED');
+
+  const memberships = await listMembershipDTOs(user._id);
+  const activeMembershipId = pickDefaultMembership(
+    memberships,
+    user.lastMembershipId ? idOf(user.lastMembershipId) : null,
+  );
+
+  const now = new Date();
+  const secret = randomToken();
+  const session = await Session.create({
+    userId: user._id,
+    refreshHash: sha256(secret),
+    activeMembershipId,
+    device: input.device,
+    ip: meta.ip,
+    userAgent: meta.userAgent,
+    lastUsedAt: now,
+    expiresAt: refreshExpiry(now),
+  });
+  user.lastLoginAt = now;
+  await user.save();
+
+  return {
+    accessToken: await signAccessToken({ sub: user.id, sid: session.id, mid: activeMembershipId ?? undefined }),
+    refreshToken: `${session.id}.${secret}`,
+    expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
+    user: toUserDTO(user),
+    memberships,
+    activeMembershipId,
+    isSuperAdmin: env.SUPER_ADMIN_PHONES.includes(user.phone),
+    isNewUser: isNew,
+  };
+}
+
+function splitRefreshToken(token: string): { sessionId: string; secret: string } {
+  const dot = token.indexOf('.');
+  const sessionId = token.slice(0, dot);
+  const secret = token.slice(dot + 1);
+  if (dot <= 0 || !isObjectIdString(sessionId) || secret.length < 20) {
+    throw unauthorized('Your session has ended. Please log in again.', 'SESSION_EXPIRED');
+  }
+  return { sessionId, secret };
+}
+
+/**
+ * Exchanges a refresh token for a new access token and rotates the refresh token.
+ * Presenting an old refresh token outside the grace window revokes the session:
+ * it means the token was copied.
+ */
+export async function refreshSession(refreshToken: string): Promise<RefreshResponseDTO> {
+  const { sessionId, secret } = splitRefreshToken(refreshToken);
+  const session = await Session.findById(sessionId);
+  const now = new Date();
+  if (!session || session.revokedAt || session.expiresAt <= now) {
+    throw unauthorized('Your session has ended. Please log in again.', 'SESSION_EXPIRED');
+  }
+
+  const user = await User.findById(session.userId).select('status').lean();
+  if (!user || user.status !== 'active') {
+    await Session.updateOne({ _id: session._id }, { $set: { revokedAt: now, revokeReason: 'account_disabled' } });
+    throw unauthorized('This account is disabled', 'ACCOUNT_DISABLED');
+  }
+
+  const presented = sha256(secret);
+  if (safeEqual(presented, session.refreshHash)) {
+    const nextSecret = randomToken();
+    const rotated = await Session.findOneAndUpdate(
+      { _id: session._id, refreshHash: presented, revokedAt: null },
+      {
+        $set: {
+          refreshHash: sha256(nextSecret),
+          prevRefreshHash: presented,
+          rotatedAt: now,
+          lastUsedAt: now,
+          expiresAt: refreshExpiry(now),
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (rotated) {
+      return {
+        accessToken: await accessTokenForSession(rotated),
+        refreshToken: `${sessionId}.${nextSecret}`,
+        expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
+      };
+    }
+    // A parallel request rotated it first: fall through to the grace check.
+  }
+
+  const latest = await Session.findById(sessionId);
+  if (
+    latest &&
+    !latest.revokedAt &&
+    latest.prevRefreshHash &&
+    latest.rotatedAt &&
+    safeEqual(presented, latest.prevRefreshHash) &&
+    now.getTime() - latest.rotatedAt.getTime() < REFRESH_GRACE_MS
+  ) {
+    return { accessToken: await accessTokenForSession(latest), expiresIn: env.ACCESS_TOKEN_TTL_SECONDS };
+  }
+
+  await Session.updateOne({ _id: sessionId }, { $set: { revokedAt: now, revokeReason: 'refresh_token_reuse' } });
+  throw unauthorized('Your session has ended. Please log in again.', 'SESSION_REVOKED');
+}
+
+/** Ends the session the refresh token belongs to. Unknown tokens are ignored. */
+export async function logout(refreshToken: string): Promise<void> {
+  const dot = refreshToken.indexOf('.');
+  const sessionId = refreshToken.slice(0, dot);
+  if (dot <= 0 || !isObjectIdString(sessionId)) return;
+  const session = await Session.findById(sessionId).select('refreshHash prevRefreshHash').lean();
+  if (!session) return;
+  const presented = sha256(refreshToken.slice(dot + 1));
+  const matches =
+    safeEqual(presented, session.refreshHash) ||
+    (session.prevRefreshHash ? safeEqual(presented, session.prevRefreshHash) : false);
+  if (!matches) return;
+  await Promise.all([
+    Session.updateOne({ _id: sessionId, revokedAt: null }, { $set: { revokedAt: new Date(), revokeReason: 'logout' } }),
+    DeviceToken.deleteMany({ sessionId }),
+  ]);
+}
+
+export async function getSessionInfo(auth: AuthContext): Promise<SessionInfoDTO> {
+  const user = await User.findById(auth.userId).lean();
+  if (!user) throw unauthorized();
+  return {
+    user: toUserDTO(user),
+    memberships: await listMembershipDTOs(auth.userId),
+    activeMembershipId: auth.membership?.id ?? null,
+    isSuperAdmin: auth.isSuperAdmin,
+  };
+}
+
+export async function switchMembership(
+  auth: AuthContext,
+  membershipId: string,
+): Promise<SwitchMembershipResponseDTO> {
+  const membership = await Membership.findOne({ _id: membershipId, userId: auth.userId, status: 'active' })
+    .select('_id')
+    .lean();
+  if (!membership) throw notFound('Membership');
+  await Promise.all([
+    Session.updateOne({ _id: auth.sessionId }, { $set: { activeMembershipId: membership._id } }),
+    User.updateOne({ _id: auth.userId }, { $set: { lastMembershipId: membership._id } }),
+  ]);
+  return {
+    accessToken: await signAccessToken({ sub: auth.userId, sid: auth.sessionId, mid: membershipId }),
+    expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
+    activeMembershipId: membershipId,
+  };
+}
+
+/** Issues a fresh access token for the caller's session, e.g. after their memberships changed. */
+export async function reissueAccessToken(auth: AuthContext, membershipId: string): Promise<string> {
+  await Session.updateOne({ _id: auth.sessionId }, { $set: { activeMembershipId: membershipId } });
+  return signAccessToken({ sub: auth.userId, sid: auth.sessionId, mid: membershipId });
+}

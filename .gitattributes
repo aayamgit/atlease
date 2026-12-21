@@ -1,0 +1,6 @@
+# Same line endings on every machine (matches .editorconfig).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.hbc binary

@@ -1,0 +1,42 @@
+{
+  "name": "@atlease/backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Atlease API server (Express + MongoDB), deployed on DigitalOcean",
+  "type": "module",
+  "scripts": {
+    "db": "node scripts/dev-db.mjs",
+    "dev": "tsx watch src/index.ts",
+    "build": "tsup",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@atlease/shared": "*",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "firebase-admin": "^14.7.0",
+    "helmet": "^9.0.0",
+    "jose": "^6.3.1",
+    "mongoose": "^9.13.6",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24",
+    "@types/supertest": "^7.2.1",
+    "mongodb-memory-server": "^12.1.0",
+    "pino-pretty": "^13.2.0",
+    "supertest": "^7.3.2",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

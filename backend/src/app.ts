@@ -1,0 +1,67 @@
+import cors from 'cors';
+import express, { Router } from 'express';
+import helmet from 'helmet';
+import mongoose from 'mongoose';
+import { pinoHttp } from 'pino-http';
+import { env } from './config/env';
+import { notFound } from './lib/errors';
+import { logger } from './lib/logger';
+import { authenticate, requireMembership } from './middleware/auth';
+import { resolveClientIp } from './middleware/client-ip';
+import { errorHandler } from './middleware/error-handler';
+import { authRouter, meRouter } from './modules/auth/auth.routes';
+import { dashboardRouter } from './modules/dashboard/dashboard.routes';
+import { hostelsRouter } from './modules/hostels/hostels.routes';
+import { organizationRouter } from './modules/organization/organization.routes';
+import { platformRouter } from './modules/platform/platform.routes';
+import { staffRouter } from './modules/staff/staff.routes';
+import { studentSelfRouter, studentsRouter } from './modules/students/students.routes';
+
+function v1Router(): Router {
+  const v1 = Router();
+  v1.use('/auth', authRouter);
+  v1.use('/me', meRouter);
+  v1.use('/organization', organizationRouter);
+  v1.use('/platform', platformRouter);
+
+  // Everything below acts inside one organization.
+  const org = Router();
+  org.use(authenticate, requireMembership);
+  org.use('/dashboard', dashboardRouter);
+  org.use('/hostels', hostelsRouter);
+  org.use('/students', studentsRouter);
+  org.use('/staff', staffRouter);
+  org.use('/my', studentSelfRouter);
+  v1.use(org);
+  return v1;
+}
+
+export function createApp(): express.Express {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', env.TRUST_PROXY);
+  app.use(resolveClientIp);
+
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: { ignore: (req) => req.url === '/health' },
+      customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'),
+    }),
+  );
+  app.use(helmet());
+  // The mobile app and the web apps' servers do not need CORS. Only listed browser origins get it.
+  app.use(cors({ origin: env.CORS_ORIGINS.length > 0 ? env.CORS_ORIGINS : false }));
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok', db: mongoose.connection.readyState === 1 ? 'up' : 'down' });
+  });
+  app.use('/v1', v1Router());
+
+  app.use(() => {
+    throw notFound('Route');
+  });
+  app.use(errorHandler);
+  return app;
+}

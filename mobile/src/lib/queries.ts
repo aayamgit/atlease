@@ -1,0 +1,56 @@
+import type {
+  DashboardSummaryDTO,
+  FloorDTO,
+  HostelSummaryDTO,
+  PaginatedResponse,
+  RoomDTO,
+  StudentDetailDTO,
+  StudentHomeDTO,
+  StudentListItemDTO,
+  StudentStatus,
+} from '@atlease/shared';
+import { useQuery } from '@tanstack/react-query';
+import { api } from './api';
+
+export const queryKeys = {
+  dashboard: ['dashboard'] as const,
+  hostels: ['hostels'] as const,
+  hostel: (hostelId: string) => ['hostel', hostelId] as const,
+  floors: (hostelId: string) => ['floors', hostelId] as const,
+  rooms: (hostelId: string) => ['rooms', hostelId] as const,
+  students: (q: string, status: StudentStatus | 'all') => ['students', q, status] as const,
+  student: (studentId: string) => ['student', studentId] as const,
+  myHome: ['my-home'] as const,
+};
+
+export const useDashboard = () =>
+  useQuery({ queryKey: queryKeys.dashboard, queryFn: () => api.get<DashboardSummaryDTO>('/v1/dashboard/summary') });
+
+export const useHostels = () =>
+  useQuery({ queryKey: queryKeys.hostels, queryFn: () => api.get<HostelSummaryDTO[]>('/v1/hostels') });
+
+export const useHostel = (hostelId: string) =>
+  useQuery({ queryKey: queryKeys.hostel(hostelId), queryFn: () => api.get<HostelSummaryDTO>(`/v1/hostels/${hostelId}`) });
+
+export const useFloors = (hostelId: string) =>
+  useQuery({ queryKey: queryKeys.floors(hostelId), queryFn: () => api.get<FloorDTO[]>(`/v1/hostels/${hostelId}/floors`) });
+
+export const useRooms = (hostelId: string) =>
+  useQuery({ queryKey: queryKeys.rooms(hostelId), queryFn: () => api.get<RoomDTO[]>(`/v1/hostels/${hostelId}/rooms`) });
+
+export const useStudents = (q: string, status: StudentStatus | 'all') =>
+  useQuery({
+    queryKey: queryKeys.students(q, status),
+    queryFn: () => {
+      const params = new URLSearchParams({ limit: '50' });
+      if (q) params.set('q', q);
+      if (status !== 'all') params.set('status', status);
+      return api.page<PaginatedResponse<StudentListItemDTO>>(`/v1/students?${params.toString()}`);
+    },
+  });
+
+export const useStudent = (studentId: string) =>
+  useQuery({ queryKey: queryKeys.student(studentId), queryFn: () => api.get<StudentDetailDTO>(`/v1/students/${studentId}`) });
+
+export const useMyHome = () =>
+  useQuery({ queryKey: queryKeys.myHome, queryFn: () => api.get<StudentHomeDTO>('/v1/my/home') });

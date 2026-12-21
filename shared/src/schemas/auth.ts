@@ -1,0 +1,42 @@
+import { z } from 'zod';
+import { DEVICE_PLATFORMS } from '../constants';
+import { emailSchema, nameSchema, objectIdSchema, phoneSchema } from './common';
+
+export const deviceInfoSchema = z.object({
+  platform: z.enum(DEVICE_PLATFORMS),
+  name: z.string().trim().max(100).optional(),
+  appVersion: z.string().trim().max(30).optional(),
+});
+
+export const otpRequestSchema = z.object({ phone: phoneSchema });
+export type OtpRequestInput = z.infer<typeof otpRequestSchema>;
+
+export const otpVerifySchema = z.object({
+  phone: phoneSchema,
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit OTP'),
+  device: deviceInfoSchema.optional(),
+});
+export type OtpVerifyInput = z.infer<typeof otpVerifySchema>;
+
+export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(500) });
+
+export const logoutSchema = z.object({ refreshToken: z.string().min(20).max(500).optional() });
+
+export const switchMembershipSchema = z.object({ membershipId: objectIdSchema });
+
+export const pushTokenSchema = z.object({
+  token: z.string().trim().min(10).max(4096),
+  platform: z.enum(DEVICE_PLATFORMS),
+});
+
+export const updateProfileSchema = z
+  .object({ name: nameSchema.optional(), email: emailSchema.optional() })
+  .refine((v) => v.name !== undefined || v.email !== undefined, { message: 'Nothing to update' });
+
+export const createOrganizationSchema = z.object({
+  name: z.string().trim().min(2, 'Business name is too short').max(120),
+  ownerName: nameSchema,
+  email: emailSchema.optional(),
+  city: z.string().trim().max(80).optional(),
+});
+export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;

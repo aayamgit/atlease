@@ -1,0 +1,22 @@
+{
+  "name": "@atlease/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Types, enums, permissions and zod schemas shared by the Atlease API, mobile app and web apps",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}
