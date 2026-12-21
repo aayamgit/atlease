@@ -110,4 +110,95 @@ export type GuardianRelation = (typeof GUARDIAN_RELATIONS)[number];
 export const DEVICE_PLATFORMS = ['android', 'ios', 'web'] as const;
 export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
 
+/* --------------------------------- fees ---------------------------------- */
+
+export const CHARGE_CATEGORIES = [
+  'rent',
+  'admission',
+  'caution',
+  'mess',
+  'electricity',
+  'laundry',
+  'maintenance',
+  'late_fee',
+  'damage',
+  'transport',
+  'other',
+] as const;
+export type ChargeCategory = (typeof CHARGE_CATEGORIES)[number];
+
+/** Categories staff may bill by hand. Rent, caution and late fees are created by the system. */
+export const MANUAL_CHARGE_CATEGORIES = [
+  'admission',
+  'mess',
+  'electricity',
+  'laundry',
+  'maintenance',
+  'damage',
+  'transport',
+  'other',
+] as const;
+export type ManualChargeCategory = (typeof MANUAL_CHARGE_CATEGORIES)[number];
+
+export const CHARGE_CATEGORY_LABELS: Record<ChargeCategory, string> = {
+  rent: 'Hostel rent',
+  admission: 'Admission fee',
+  caution: 'Caution money',
+  mess: 'Mess fee',
+  electricity: 'Electricity',
+  laundry: 'Laundry',
+  maintenance: 'Maintenance',
+  late_fee: 'Late fee',
+  damage: 'Damage charges',
+  transport: 'Transport',
+  other: 'Other',
+};
+
+/** rent: periodic rent bill. caution: refundable deposit (kept out of income). charge: one-off bill. */
+export const INVOICE_KINDS = ['rent', 'caution', 'charge'] as const;
+export type InvoiceKind = (typeof INVOICE_KINDS)[number];
+
+export const INVOICE_STATUSES = ['open', 'paid', 'void'] as const;
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export const BILLING_CYCLES = ['monthly', 'quarterly', 'half_yearly', 'annual'] as const;
+export type BillingCycle = (typeof BILLING_CYCLES)[number];
+
+export const BILLING_CYCLE_MONTHS: Record<BillingCycle, number> = {
+  monthly: 1,
+  quarterly: 3,
+  half_yearly: 6,
+  annual: 12,
+};
+
+export const PAYMENT_MODES = ['cash', 'upi', 'bank_transfer', 'cheque', 'pos', 'cashfree', 'other'] as const;
+export type PaymentMode = (typeof PAYMENT_MODES)[number];
+
+/** Modes staff record by hand. Cashfree payments are only recorded after Cashfree confirms them. */
+export const OFFLINE_PAYMENT_MODES = ['cash', 'upi', 'bank_transfer', 'cheque', 'pos', 'other'] as const;
+export type OfflinePaymentMode = (typeof OFFLINE_PAYMENT_MODES)[number];
+
+export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
+  cash: 'Cash',
+  upi: 'UPI',
+  bank_transfer: 'Bank transfer',
+  cheque: 'Cheque',
+  pos: 'Card (POS)',
+  cashfree: 'Online (Cashfree)',
+  other: 'Other',
+};
+
+export const PAYMENT_STATUSES = ['success', 'void'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const CAUTION_ENTRY_KINDS = ['collected', 'reversal', 'deduction', 'refund', 'forfeit'] as const;
+export type CautionEntryKind = (typeof CAUTION_ENTRY_KINDS)[number];
+
+export const GATEWAY_ENVIRONMENTS = ['sandbox', 'production'] as const;
+export type GatewayEnvironment = (typeof GATEWAY_ENVIRONMENTS)[number];
+
+/** Our view of a Cashfree order. */
+export const GATEWAY_ORDER_STATUSES = ['active', 'paid', 'expired'] as const;
+export type GatewayOrderStatus = (typeof GATEWAY_ORDER_STATUSES)[number];
+
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata';

@@ -61,6 +61,9 @@ const schema = z
 
     /** Firebase service account JSON, base64 encoded. Push notifications are off without it. */
     FIREBASE_SERVICE_ACCOUNT_BASE64: z.string().optional(),
+
+    /** Public https address of this API, e.g. https://api.atlease.in. Cashfree sends payment webhooks here. */
+    PUBLIC_API_URL: z.url().optional().or(z.literal('').transform(() => undefined)),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && env.OTP_DEV_CODE) {

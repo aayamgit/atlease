@@ -18,6 +18,8 @@ export const hostelRulesSchema = z.object({
   /** Day of the month rent falls due. Capped at 28 so it exists in every month. */
   feeDueDay: z.number().int().min(1).max(28).default(5),
   gracePeriodDays: z.number().int().min(0).max(30).default(5),
+  /** Charge only the remaining days of the joining month (true) or the full month (false). */
+  prorateFirstMonth: z.boolean().default(true),
   lateFee: z
     .object({
       mode: z.enum(LATE_FEE_MODES).default('none'),
@@ -48,6 +50,7 @@ export const updateHostelRulesSchema = z.object({
   checkOutTime: timeSchema.optional(),
   feeDueDay: z.number().int().min(1).max(28).optional(),
   gracePeriodDays: z.number().int().min(0).max(30).optional(),
+  prorateFirstMonth: z.boolean().optional(),
   lateFee: z
     .object({
       mode: z.enum(LATE_FEE_MODES).optional(),

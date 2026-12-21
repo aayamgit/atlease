@@ -22,6 +22,7 @@ import { idOf } from '../../lib/ids';
 import { Membership, User } from '../../models/identity';
 import { Bed, Hostel, Room, type HostelDoc } from '../../models/property';
 import { BedAllocation, Stay, Student } from '../../models/residents';
+import { createAdmissionInvoices } from '../billing/invoices';
 import { toStudentDetailDTO, toStudentListItemDTO, type ListContext } from './students.dto';
 
 const RESIDENT: readonly StudentStatus[] = RESIDENT_STUDENT_STATUSES;
@@ -156,7 +157,8 @@ export async function admitStudent(
 ): Promise<StudentDetailDTO> {
   if (hostel.status !== 'active') throw conflict('This hostel is archived', 'HOSTEL_ARCHIVED');
   assertGenderAllowed(hostel.category, input.student.gender);
-  const future = input.admissionDate > todayISO();
+  const today = todayISO();
+  const future = input.admissionDate > today;
   const profile = input.student;
 
   const studentId = await withTransaction(async (session) => {
@@ -218,6 +220,12 @@ export async function admitStudent(
       currentBedId: bed._id,
     });
     await student.save({ session });
+    // Caution money and the first rent invoice are issued with the admission.
+    await createAdmissionInvoices(
+      stay,
+      { prorateFirstMonth: hostel.rules?.prorateFirstMonth ?? true, billing: input.billing, today, createdBy: actorUserId },
+      session,
+    );
     await stay.save({ session });
     await new BedAllocation({
       organizationId: hostel.organizationId,

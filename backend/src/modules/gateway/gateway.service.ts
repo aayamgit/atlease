@@ -1,0 +1,278 @@
+import {
+  normalizePhone,
+  todayISO,
+  type GatewayConfigDTO,
+  type GatewayConfigInput,
+  type GatewayOrderDTO,
+  type GatewayOrderResultDTO,
+} from '@atlease/shared';
+import { Types } from 'mongoose';
+import { env } from '../../config/env';
+import { decryptField, encryptField } from '../../lib/crypto';
+import { withTransaction } from '../../lib/db';
+import { badRequest, conflict, notFound } from '../../lib/errors';
+import { idOf, isDuplicateKeyError, isObjectIdString } from '../../lib/ids';
+import { logger } from '../../lib/logger';
+import { GatewayConfig, GatewayOrder, Invoice, Payment, type GatewayOrderDoc } from '../../models/finance';
+import { Student } from '../../models/residents';
+import { allocate } from '../billing/ledger';
+import { nextDocumentNumber } from '../billing/numbering';
+import { getReceiptDTO } from '../billing/queries';
+import {
+  checkCashfreeCredentials,
+  createCashfreeOrder,
+  getCashfreeOrder,
+  getCashfreeOrderPayments,
+  verifyCashfreeSignature,
+  type CashfreeCredentials,
+  type CashfreePayment,
+} from './cashfree.client';
+
+const ORDER_LIFETIME_MS = 60 * 60_000;
+
+/** Where Cashfree should send payment updates. Cashfree only calls https addresses. */
+export function webhookUrlFor(organizationId: string): string | null {
+  const base = env.PUBLIC_API_URL?.replace(/\/$/, '');
+  return base?.startsWith('https://') ? `${base}/v1/webhooks/cashfree/${organizationId}` : null;
+}
+
+async function credentialsFor(organizationId: string): Promise<CashfreeCredentials | null> {
+  const config = await GatewayConfig.findOne({ organizationId }).select('+secretEnc').lean();
+  if (!config) return null;
+  return { environment: config.environment, appId: config.appId, secretKey: decryptField(config.secretEnc) };
+}
+
+export async function getGatewayConfig(organizationId: string): Promise<GatewayConfigDTO> {
+  const config = await GatewayConfig.findOne({ organizationId }).lean();
+  return {
+    provider: 'cashfree',
+    configured: Boolean(config),
+    environment: config?.environment ?? null,
+    appId: config?.appId ?? null,
+    secretLast4: config?.secretLast4 ?? null,
+    webhookUrl: webhookUrlFor(organizationId),
+    updatedAt: config?.updatedAt.toISOString() ?? null,
+  };
+}
+
+/** Connects the owner's Cashfree account after checking that Cashfree accepts the keys. */
+export async function saveGatewayConfig(organizationId: string, actorUserId: string, input: GatewayConfigInput): Promise<GatewayConfigDTO> {
+  const valid = await checkCashfreeCredentials({ environment: input.environment, appId: input.appId, secretKey: input.secretKey });
+  if (!valid) {
+    throw badRequest(
+      `Cashfree did not accept this App ID and Secret Key for ${input.environment}. Check the keys and the environment.`,
+      'GATEWAY_CREDENTIALS_INVALID',
+    );
+  }
+  await GatewayConfig.findOneAndUpdate(
+    { organizationId },
+    {
+      $set: {
+        provider: 'cashfree',
+        environment: input.environment,
+        appId: input.appId,
+        secretEnc: encryptField(input.secretKey),
+        secretLast4: input.secretKey.slice(-4),
+        updatedBy: actorUserId,
+      },
+    },
+    { upsert: true },
+  );
+  return getGatewayConfig(organizationId);
+}
+
+export async function removeGatewayConfig(organizationId: string): Promise<void> {
+  await GatewayConfig.deleteOne({ organizationId });
+}
+
+/** Cashfree wants a 10-digit Indian number. */
+const cashfreePhone = (e164: string) => (e164.startsWith('+91') ? e164.slice(3) : e164.replace(/\D/g, '').slice(-10));
+
+/** Creates a Cashfree order for a student's unpaid invoices (all of them, or the ones chosen). */
+export async function createStudentOrder(
+  organizationId: string,
+  studentId: string,
+  actorUserId: string,
+  invoiceIds: string[] | undefined,
+): Promise<GatewayOrderDTO> {
+  const creds = await credentialsFor(organizationId);
+  if (!creds) throw conflict('This hostel does not accept online payments yet', 'PAYMENTS_NOT_CONFIGURED');
+  const student = await Student.findOne({ _id: studentId, organizationId }).select('name phone email hostelId').lean();
+  if (!student?.hostelId) throw notFound('Student');
+
+  const open = await Invoice.find({
+    organizationId,
+    studentId,
+    status: 'open',
+    balance: { $gt: 0 },
+    ...(invoiceIds ? { _id: { $in: invoiceIds } } : {}),
+  })
+    .sort({ dueDate: 1 })
+    .select('balance')
+    .lean();
+  const amount = open.reduce((sum, i) => sum + i.balance, 0);
+  if (amount < 100) throw badRequest('There is nothing to pay right now', 'NOTHING_TO_PAY');
+
+  const orderId = `ATL-${new Types.ObjectId().toHexString()}`;
+  const notifyUrl = webhookUrlFor(organizationId);
+  const phone = normalizePhone(student.phone) ?? student.phone;
+  const cfOrder = await createCashfreeOrder(creds, {
+    order_id: orderId,
+    order_amount: amount / 100,
+    order_currency: 'INR',
+    customer_details: {
+      customer_id: idOf(student._id),
+      customer_phone: cashfreePhone(phone),
+      ...(student.name.length >= 3 ? { customer_name: student.name.slice(0, 100) } : {}),
+      ...(student.email ? { customer_email: student.email } : {}),
+    },
+    ...(notifyUrl ? { order_meta: { notify_url: notifyUrl } } : {}),
+    order_note: 'Hostel fees',
+    order_tags: { organizationId, studentId },
+    order_expiry_time: new Date(Date.now() + ORDER_LIFETIME_MS).toISOString(),
+  });
+  if (!cfOrder.payment_session_id) throw new Error('Cashfree did not return a payment session');
+
+  await GatewayOrder.create({
+    organizationId,
+    hostelId: student.hostelId,
+    studentId,
+    environment: creds.environment,
+    orderId,
+    cfOrderId: String(cfOrder.cf_order_id),
+    paymentSessionId: cfOrder.payment_session_id,
+    amount,
+    invoiceIds: open.map((i) => i._id),
+    expiresAt: new Date(Date.now() + ORDER_LIFETIME_MS),
+    createdBy: actorUserId,
+  });
+  return {
+    orderId,
+    paymentSessionId: cfOrder.payment_session_id,
+    environment: creds.environment,
+    amount,
+    invoiceIds: open.map((i) => idOf(i._id)),
+  };
+}
+
+/** Turns a confirmed Cashfree payment into a receipt, exactly once per Cashfree payment id. */
+async function recordGatewayPayment(order: GatewayOrderDoc, cfPayment: CashfreePayment): Promise<string> {
+  const cfPaymentId = String(cfPayment.cf_payment_id);
+  const amount = Math.round(cfPayment.payment_amount * 100);
+  if (amount !== order.amount) {
+    logger.warn({ orderId: order.orderId, expected: order.amount, paid: amount }, 'Cashfree payment amount differs from the order');
+  }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await Payment.findOne({ 'gateway.cfPaymentId': cfPaymentId }).select('_id').lean();
+    if (existing) return idOf(existing._id);
+    try {
+      return await withTransaction(async (session) => {
+        const student = await Student.findById(order.studentId).select('currentStayId').session(session).lean();
+        const paidAt = cfPayment.payment_completion_time ?? cfPayment.payment_time;
+        const payment = new Payment({
+          organizationId: order.organizationId,
+          hostelId: order.hostelId,
+          studentId: order.studentId,
+          stayId: student?.currentStayId ?? undefined,
+          receiptNumber: await nextDocumentNumber(order.organizationId, 'RCPT', todayISO(), session),
+          amount,
+          mode: 'cashfree',
+          reference: cfPaymentId,
+          paidAt: paidAt ? new Date(paidAt) : new Date(),
+          unallocated: amount,
+          gateway: {
+            provider: 'cashfree',
+            orderId: order.orderId,
+            cfPaymentId,
+            paymentGroup: cfPayment.payment_group,
+            bankReference: cfPayment.bank_reference,
+          },
+        });
+        // The invoices the student chose are paid first; anything extra becomes advance.
+        await allocate(payment, order.invoiceIds.map((id) => idOf(id)), session);
+        await payment.save({ session });
+        return idOf(payment._id);
+      });
+    } catch (err) {
+      // The webhook and the app's check raced: the other one recorded it. Look again.
+      if (!isDuplicateKeyError(err)) throw err;
+    }
+  }
+  throw new Error(`Could not record Cashfree payment ${cfPaymentId}`);
+}
+
+/**
+ * Asks Cashfree for the order's payments and records a successful one. This server-side check
+ * is what confirms a payment; neither the app's callback nor a webhook alone is trusted.
+ */
+export async function syncGatewayOrder(order: GatewayOrderDoc, creds: CashfreeCredentials): Promise<GatewayOrderResultDTO> {
+  const payments = await getCashfreeOrderPayments(creds, order.orderId);
+  order.set(
+    'attempts',
+    payments.slice(0, 10).map((p) => ({
+      cfPaymentId: String(p.cf_payment_id),
+      status: p.payment_status,
+      amount: Math.round(p.payment_amount * 100),
+      message: p.payment_message,
+      at: p.payment_time ? new Date(p.payment_time) : undefined,
+    })),
+  );
+
+  const success = payments.find((p) => p.payment_status === 'SUCCESS');
+  if (success) {
+    const paymentId = await recordGatewayPayment(order, success);
+    order.status = 'paid';
+    order.paymentId = new Types.ObjectId(paymentId);
+  } else if (order.status === 'active' && order.expiresAt && order.expiresAt.getTime() < Date.now()) {
+    const cfOrder = await getCashfreeOrder(creds, order.orderId);
+    if (cfOrder.order_status === 'EXPIRED' || cfOrder.order_status === 'TERMINATED') order.status = 'expired';
+  }
+  await order.save();
+
+  const last = payments[0];
+  return {
+    orderId: order.orderId,
+    status: order.status,
+    receipt: order.paymentId ? await getReceiptDTO(idOf(order.organizationId), idOf(order.paymentId)) : null,
+    lastAttempt: last ? { status: last.payment_status, message: last.payment_message ?? null } : null,
+  };
+}
+
+/** Called by the app after the Cashfree checkout closes. */
+export async function verifyStudentOrder(organizationId: string, studentId: string, orderId: string): Promise<GatewayOrderResultDTO> {
+  const order = await GatewayOrder.findOne({ orderId, organizationId, studentId });
+  if (!order) throw notFound('Payment');
+  const creds = await credentialsFor(organizationId);
+  if (!creds) throw conflict('This hostel does not accept online payments yet', 'PAYMENTS_NOT_CONFIGURED');
+  return syncGatewayOrder(order, creds);
+}
+
+/**
+ * Cashfree webhook for one organization. Returns the HTTP status to answer with:
+ * 401 for a bad signature (Cashfree will retry), 200 once handled or deliberately ignored.
+ */
+export async function handleCashfreeWebhook(
+  organizationId: string,
+  rawBody: string,
+  headers: { signature?: string | undefined; timestamp?: string | undefined },
+): Promise<number> {
+  if (!isObjectIdString(organizationId)) return 404;
+  const creds = await credentialsFor(organizationId);
+  if (!creds) return 404;
+  if (!headers.signature || !headers.timestamp || !verifyCashfreeSignature(creds.secretKey, headers.timestamp, rawBody, headers.signature)) {
+    return 401;
+  }
+
+  let orderId: unknown;
+  try {
+    orderId = (JSON.parse(rawBody) as { data?: { order?: { order_id?: unknown } } }).data?.order?.order_id;
+  } catch {
+    return 400;
+  }
+  if (typeof orderId !== 'string') return 200;
+  const order = await GatewayOrder.findOne({ orderId, organizationId });
+  if (!order) return 200;
+  await syncGatewayOrder(order, creds);
+  return 200;
+}

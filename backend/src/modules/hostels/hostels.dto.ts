@@ -32,6 +32,7 @@ export interface HostelLike {
     checkOutTime?: Maybe<string>;
     feeDueDay?: Maybe<number>;
     gracePeriodDays?: Maybe<number>;
+    prorateFirstMonth?: Maybe<boolean>;
     lateFee?: Maybe<{ mode?: Maybe<LateFeeMode>; amount?: Maybe<number> }>;
   }>;
   createdAt: Date;
@@ -91,6 +92,7 @@ export function toHostelDTO(h: HostelLike): HostelDTO {
       checkOutTime: h.rules?.checkOutTime ?? null,
       feeDueDay: h.rules?.feeDueDay ?? 5,
       gracePeriodDays: h.rules?.gracePeriodDays ?? 5,
+      prorateFirstMonth: h.rules?.prorateFirstMonth ?? true,
       lateFee: { mode: h.rules?.lateFee?.mode ?? 'none', amount: h.rules?.lateFee?.amount ?? 0 },
     },
     createdAt: h.createdAt.toISOString(),

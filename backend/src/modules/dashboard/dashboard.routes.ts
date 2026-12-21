@@ -9,6 +9,7 @@ import { requirePermission } from '../../middleware/auth';
 import { Hostel, Room } from '../../models/property';
 import { Stay, Student } from '../../models/residents';
 import { emptyBedCounts, occupancyPct } from '../hostels/hostels.dto';
+import { getCollectionsSummary } from '../billing/queries';
 import { bedCountsByHostel } from '../hostels/hostels.service';
 
 /** Mounted at /v1/dashboard behind authenticate + requireMembership. */
@@ -69,6 +70,7 @@ dashboardRouter.get('/summary', requirePermission('hostel.read'), async (req, re
     admissionsThisMonth,
     checkoutsNext30Days,
     hostels: perHostel,
+    finance: m.permissions.has('fee.read') ? await getCollectionsSummary(m, { hostelId }) : null,
   };
   res.json({ data: summary });
 });

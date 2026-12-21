@@ -39,6 +39,7 @@ const hostelSchema = new Schema(
       checkOutTime: { type: String },
       feeDueDay: { type: Number, default: 5 },
       gracePeriodDays: { type: Number, default: 5 },
+      prorateFirstMonth: { type: Boolean, default: true },
       lateFee: {
         mode: { type: String, enum: LATE_FEE_MODES, default: 'none' },
         amount: { type: Number, default: 0 },

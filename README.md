@@ -68,10 +68,17 @@ transfer and checkout, tenant isolation, staff permissions and the super admin r
 
 ## Deploy
 
-**Backend → DigitalOcean App Platform.** Create an app from the GitHub repo, choose the Dockerfile
-`backend/Dockerfile` with the source directory set to the repo root, HTTP port `4000`, health check
-path `/health`. Add the variables from `backend/.env.example` as secrets (never `OTP_DEV_CODE` in
-production). Database: MongoDB Atlas or DigitalOcean Managed MongoDB.
+**Backend → DigitalOcean App Platform.**
+
+1. Create App → GitHub → this repo, branch `main`, **Source directory `/`** (the repo root). App Platform
+   finds the root `Dockerfile` and builds only the backend with it.
+2. HTTP port **8080**, health check path **`/health`**.
+3. Environment variables (mark secrets as encrypted): `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`,
+   `DATA_ENCRYPTION_KEY`, `BFF_SHARED_SECRET`, `SUPER_ADMIN_PHONES`, and `PUBLIC_API_URL` (the app's https
+   address, used for Cashfree webhooks). Never set `OTP_DEV_CODE` there. If production shares a database with
+   local development, use the same `DATA_ENCRYPTION_KEY` in both, or stored ID numbers cannot be read.
+4. MongoDB Atlas → Network Access: allow DigitalOcean to connect (App Platform has no fixed IP unless you buy a
+   dedicated egress IP, so this usually means 0.0.0.0/0 with a strong database password).
 
 **Website and admin → Vercel.** Two Vercel projects from the same repo, with Root Directory
 `frontend` and `admin`. Set `ATLEASE_API_URL` (the backend URL) and `BFF_SHARED_SECRET`.

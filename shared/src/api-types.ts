@@ -6,6 +6,13 @@ import type {
   AllocationKind,
   BedStatus,
   BloodGroup,
+  ChargeCategory,
+  GatewayEnvironment,
+  GatewayOrderStatus,
+  InvoiceKind,
+  InvoiceStatus,
+  PaymentMode,
+  PaymentStatus,
   FoodPreference,
   Gender,
   GuardianRelation,
@@ -112,6 +119,7 @@ export interface HostelRulesDTO {
   checkOutTime: string | null;
   feeDueDay: number;
   gracePeriodDays: number;
+  prorateFirstMonth: boolean;
   lateFee: { mode: LateFeeMode; amount: number };
 }
 
@@ -190,6 +198,131 @@ export interface DashboardSummaryDTO {
   admissionsThisMonth: number;
   checkoutsNext30Days: number;
   hostels: Array<{ id: string; name: string; code: string; beds: BedCountsDTO; occupancyPct: number }>;
+  /** Fee numbers for this month; null for members without fee access. */
+  finance: CollectionsSummaryDTO | null;
+}
+
+/* ---------------------------------- fees ---------------------------------- */
+
+export interface InvoiceItemDTO {
+  category: ChargeCategory;
+  description: string;
+  amount: number;
+}
+
+export interface InvoiceDTO {
+  id: string;
+  number: string;
+  kind: InvoiceKind;
+  status: InvoiceStatus;
+  studentId: string;
+  hostelId: string;
+  periodFrom: string | null;
+  periodTo: string | null;
+  issueDate: string;
+  dueDate: string;
+  items: InvoiceItemDTO[];
+  /** Sum of items minus discount. */
+  total: number;
+  discount: number;
+  waived: number;
+  paid: number;
+  /** total - paid - waived */
+  balance: number;
+  /** Unpaid after the due date plus the hostel's grace period. */
+  overdue: boolean;
+  notes: string[];
+  createdAt: string;
+}
+
+export interface ReceiptDTO {
+  id: string;
+  receiptNumber: string;
+  studentId: string;
+  studentName: string;
+  hostelId: string;
+  amount: number;
+  mode: PaymentMode;
+  reference: string | null;
+  paidAt: string;
+  collectedBy: { id: string; name: string | null } | null;
+  remarks: string | null;
+  allocations: Array<{ invoiceId: string; invoiceNumber: string; amount: number }>;
+  /** Paid in advance: used automatically against the next invoices. */
+  unallocated: number;
+  status: PaymentStatus;
+  voidReason: string | null;
+  createdAt: string;
+}
+
+export interface StudentAccountDTO {
+  studentId: string;
+  outstanding: number;
+  overdue: number;
+  /** Advance paid that is not yet used. */
+  credit: number;
+  cautionHeld: number;
+  invoices: InvoiceDTO[];
+  payments: ReceiptDTO[];
+  /** True when the hostel accepts online payments (Cashfree is set up). */
+  onlinePayments: boolean;
+}
+
+export interface CollectionsSummaryDTO {
+  /** "YYYY-MM" */
+  month: string;
+  /** Rent and charges billed for the month (caution money excluded: it is a deposit). */
+  billed: number;
+  /** Money received in the month, all modes. */
+  collected: number;
+  collectedByMode: Partial<Record<PaymentMode, number>>;
+  /** All unpaid balances, any month. */
+  pending: number;
+  overdueAmount: number;
+  overdueStudents: number;
+  /** Caution money currently held (collected minus refunds and deductions). */
+  cautionHeld: number;
+}
+
+export interface DuesItemDTO {
+  student: {
+    id: string;
+    name: string;
+    phone: string;
+    bedLabel: string | null;
+    hostel: { id: string; name: string; code: string } | null;
+  };
+  outstanding: number;
+  overdue: number;
+  oldestDueDate: string;
+  daysOverdue: number;
+  openInvoices: number;
+}
+
+export interface GatewayConfigDTO {
+  provider: 'cashfree';
+  configured: boolean;
+  environment: GatewayEnvironment | null;
+  appId: string | null;
+  secretLast4: string | null;
+  /** Where Cashfree sends payment updates; null when the API has no public https address. */
+  webhookUrl: string | null;
+  updatedAt: string | null;
+}
+
+export interface GatewayOrderDTO {
+  orderId: string;
+  paymentSessionId: string;
+  environment: GatewayEnvironment;
+  amount: number;
+  invoiceIds: string[];
+}
+
+export interface GatewayOrderResultDTO {
+  orderId: string;
+  status: GatewayOrderStatus;
+  receipt: ReceiptDTO | null;
+  lastAttempt: { status: string; message: string | null } | null;
 }
 
 /* --------------------------------- people --------------------------------- */

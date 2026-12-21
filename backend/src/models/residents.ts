@@ -1,6 +1,8 @@
 import {
   ALLOCATION_KINDS,
+  BILLING_CYCLES,
   BLOOD_GROUPS,
+  MANUAL_CHARGE_CATEGORIES,
   FOOD_PREFERENCES,
   GENDERS,
   GUARDIAN_RELATIONS,
@@ -88,10 +90,28 @@ const staySchema = new Schema(
     notes: { type: String },
     checkoutReason: { type: String },
     createdBy: { type: ObjectId, ref: 'User' },
+    billingCycle: { type: String, enum: BILLING_CYCLES, default: 'monthly', required: true },
+    /** First day of the next period to bill ("YYYY-MM-01"). */
+    nextBillingFrom: { type: String },
+    /** Billed every month with the rent, e.g. mess fee. Paise per month. */
+    recurringCharges: {
+      type: [
+        new Schema(
+          {
+            category: { type: String, enum: MANUAL_CHARGE_CATEGORIES, required: true },
+            description: { type: String, required: true },
+            amount: { type: Number, required: true, min: 1 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
   },
   { timestamps: true },
 );
 staySchema.index({ hostelId: 1, status: 1 });
+staySchema.index({ status: 1, nextBillingFrom: 1 });
 staySchema.index({ organizationId: 1, admissionDate: 1 });
 export type StayRecord = InferSchemaType<typeof staySchema> & { _id: Types.ObjectId };
 export type StayDoc = HydratedDocument<InferSchemaType<typeof staySchema>>;

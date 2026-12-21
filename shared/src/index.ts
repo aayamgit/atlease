@@ -6,4 +6,5 @@ export * from './schemas/auth';
 export * from './schemas/hostel';
 export * from './schemas/people';
 export * from './schemas/platform';
+export * from './schemas/finance';
 export * from './api-types';

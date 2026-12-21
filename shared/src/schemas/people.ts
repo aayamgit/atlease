@@ -20,6 +20,7 @@ import {
   paiseSchema,
   phoneSchema,
 } from './common';
+import { billingSetupSchema } from './finance';
 
 /* ---------------------------------- staff --------------------------------- */
 
@@ -122,6 +123,7 @@ export const admitStudentSchema = z
     /** Defaults to the room's caution money. */
     cautionMoney: paiseSchema.optional(),
     notes: z.string().trim().max(500).optional(),
+    billing: billingSetupSchema.prefault({}),
   })
   .refine((v) => !v.expectedCheckoutDate || v.expectedCheckoutDate > v.admissionDate, {
     message: 'Checkout date must be after the admission date',

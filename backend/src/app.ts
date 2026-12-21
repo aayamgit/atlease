@@ -10,7 +10,9 @@ import { authenticate, requireMembership } from './middleware/auth';
 import { resolveClientIp } from './middleware/client-ip';
 import { errorHandler } from './middleware/error-handler';
 import { authRouter, meRouter } from './modules/auth/auth.routes';
+import { billingRouter } from './modules/billing/billing.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
+import { cashfreeWebhookRouter, gatewayRouter } from './modules/gateway/gateway.routes';
 import { hostelsRouter } from './modules/hostels/hostels.routes';
 import { organizationRouter } from './modules/organization/organization.routes';
 import { platformRouter } from './modules/platform/platform.routes';
@@ -32,6 +34,8 @@ function v1Router(): Router {
   org.use('/students', studentsRouter);
   org.use('/staff', staffRouter);
   org.use('/my', studentSelfRouter);
+  org.use(billingRouter);
+  org.use(gatewayRouter);
   v1.use(org);
   return v1;
 }
@@ -52,6 +56,8 @@ export function createApp(): express.Express {
   app.use(helmet());
   // The mobile app and the web apps' servers do not need CORS. Only listed browser origins get it.
   app.use(cors({ origin: env.CORS_ORIGINS.length > 0 ? env.CORS_ORIGINS : false }));
+  // Webhooks need the exact raw body to check signatures, so they come before the JSON parser.
+  app.use('/v1/webhooks/cashfree', cashfreeWebhookRouter);
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/health', (_req, res) => {

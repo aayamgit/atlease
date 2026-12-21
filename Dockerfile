@@ -1,6 +1,9 @@
-# Atlease backend image (DigitalOcean App Platform or any Docker host).
-# Build from the repository root, because the backend uses the shared/ package:
-#   docker build -f backend/Dockerfile -t atlease-backend .
+# Atlease backend (API) image. It lives at the repository root because the backend uses the
+# shared/ folder; only the backend and shared are built into it.
+#
+# DigitalOcean App Platform: Source directory "/" (repo root). App Platform finds this
+# Dockerfile by itself. HTTP port 8080. Health check path /health.
+# Local build: docker build -t atlease-backend .
 
 FROM node:24-alpine AS build
 WORKDIR /app
@@ -19,6 +22,8 @@ RUN npm run build --workspace @atlease/backend
 
 FROM node:24-alpine
 ENV NODE_ENV=production
+# App Platform routes traffic to 8080 by default; it can also pass PORT itself.
+ENV PORT=8080
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY backend/package.json backend/
@@ -30,5 +35,5 @@ RUN npm ci --workspace @atlease/backend --omit=dev --ignore-scripts && npm cache
 # The build bundles shared/ into dist, so only the compiled backend is copied.
 COPY --from=build /app/backend/dist backend/dist
 USER node
-EXPOSE 4000
+EXPOSE 8080
 CMD ["node", "backend/dist/index.js"]

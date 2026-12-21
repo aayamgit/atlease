@@ -2,6 +2,7 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { connectDb, disconnectDb } from './lib/db';
 import { logger } from './lib/logger';
+import { startBillingScheduler } from './lib/scheduler';
 
 async function main(): Promise<void> {
   if (env.NODE_ENV === 'production' && env.SMS_PROVIDER === 'console') {
@@ -12,12 +13,14 @@ async function main(): Promise<void> {
   const server = createApp().listen(env.PORT, () => {
     logger.info(`Atlease API listening on port ${env.PORT}`);
   });
+  const stopScheduler = startBillingScheduler();
 
   let stopping = false;
   const shutdown = (signal: string) => {
     if (stopping) return;
     stopping = true;
     logger.info({ signal }, 'Shutting down');
+    stopScheduler();
     server.close(() => {
       disconnectDb()
         .catch((err) => logger.error({ err }, 'Error while closing MongoDB'))
