@@ -3,6 +3,7 @@ import {
   paiseToRupees,
   rupeesToPaise,
   todayISO,
+  type BillingCycle,
   type Gender,
   type GuardianRelation,
   type StudentDetailDTO,
@@ -21,6 +22,12 @@ const GENDERS: ReadonlyArray<{ value: Gender; label: string }> = [
   { value: 'female', label: 'Female' },
   { value: 'other', label: 'Other' },
 ];
+const CYCLES: ReadonlyArray<{ value: BillingCycle; label: string }> = [
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'quarterly', label: 'Quarterly' },
+  { value: 'half_yearly', label: 'Half-yearly' },
+  { value: 'annual', label: 'Yearly' },
+];
 const RELATIONS: ReadonlyArray<{ value: GuardianRelation; label: string }> = [
   { value: 'father', label: 'Father' },
   { value: 'mother', label: 'Mother' },
@@ -38,6 +45,8 @@ export default function AdmitStudentScreen() {
   const [admissionDate, setAdmissionDate] = useState(todayISO());
   const [rent, setRent] = useState(params.rent ? String(paiseToRupees(Number(params.rent))) : '');
   const [caution, setCaution] = useState(params.caution ? String(paiseToRupees(Number(params.caution))) : '');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
+  const [admissionFee, setAdmissionFee] = useState('');
   const [institution, setInstitution] = useState('');
   const [guardianName, setGuardianName] = useState('');
   const [guardianPhone, setGuardianPhone] = useState('');
@@ -59,6 +68,7 @@ export default function AdmitStudentScreen() {
       admissionDate,
       monthlyRent: rent ? rupeesToPaise(Number(rent)) : undefined,
       cautionMoney: caution ? rupeesToPaise(Number(caution)) : undefined,
+      billing: { billingCycle, admissionFee: admissionFee ? rupeesToPaise(Number(admissionFee)) : 0 },
     };
     const parsed = admitStudentSchema.safeParse(payload);
     if (!parsed.success) {
@@ -106,6 +116,16 @@ export default function AdmitStudentScreen() {
           <TextField label="Rent / month" prefix="₹" value={rent} onChangeText={setRent} keyboardType="decimal-pad" error={errors.monthlyRent} containerStyle={styles.flex} />
           <TextField label="Caution money" prefix="₹" value={caution} onChangeText={setCaution} keyboardType="decimal-pad" error={errors.cautionMoney} containerStyle={styles.flex} />
         </Row>
+        <OptionGroup label="Rent is billed" options={CYCLES} value={billingCycle} onChange={setBillingCycle} />
+        <TextField
+          label="Admission fee (optional, one time)"
+          prefix="₹"
+          value={admissionFee}
+          onChangeText={setAdmissionFee}
+          keyboardType="decimal-pad"
+          hint="Caution money and the first rent bill are created with the admission."
+          error={errors['billing.admissionFee']}
+        />
         <TextField label="College / institute (optional)" value={institution} onChangeText={setInstitution} error={errors['student.institution.name']} />
 
         <AppText variant="subheading">Parent / guardian</AppText>

@@ -42,7 +42,7 @@ export function onSessionEnded(listener: (() => void) | null): void {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   /** Send the access token. Default true. */
   auth?: boolean;
@@ -125,6 +125,7 @@ export const api = {
   get: <T>(path: string) => request<{ data: T }>(path).then((r) => r.data),
   post: <T>(path: string, body?: unknown, auth = true) =>
     request<{ data: T }>(path, { method: 'POST', body: body ?? {}, auth }).then((r) => r?.data as T),
+  put: <T>(path: string, body: unknown) => request<{ data: T }>(path, { method: 'PUT', body }).then((r) => r.data),
   patch: <T>(path: string, body: unknown) => request<{ data: T }>(path, { method: 'PATCH', body }).then((r) => r.data),
   delete: (path: string) => request<void>(path, { method: 'DELETE' }),
   /** For list endpoints that also return `meta`. */

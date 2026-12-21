@@ -15,6 +15,7 @@ import { api, ApiError } from '@/lib/api';
 import { confirmAction } from '@/lib/confirm';
 import { useStudent } from '@/lib/queries';
 import { useCan } from '@/lib/roles';
+import { StudentFeesCard } from './fees/student-fees-card';
 import { STUDENT_STATUS_LABEL } from './students-screen';
 
 const RESIDENT: readonly StudentStatus[] = RESIDENT_STUDENT_STATUSES;
@@ -78,6 +79,8 @@ export default function StudentDetailScreen() {
           <ListRow title="Caution money" right={<AppText>{formatINR(stay.cautionMoney)}</AppText>} />
         </Card>
       ) : null}
+
+      <StudentFeesCard studentId={student.id} />
 
       {student.guardians.length > 0 ? (
         <Card>

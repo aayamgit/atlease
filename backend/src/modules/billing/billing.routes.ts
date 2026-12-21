@@ -18,7 +18,7 @@ import { requirePermission, requireRole } from '../../middleware/auth';
 import { Student } from '../../models/residents';
 import { runBillingJobs } from './invoices';
 import { collectPayment, createCharge, discountInvoice, voidInvoice, voidPayment, waiveInvoice } from './payments';
-import { getCollectionsSummary, getDues, getPayments, getReceiptDTO, getStudentAccount } from './queries';
+import { getCollectionsSummary, getDues, getInvoiceDTO, getPayments, getReceiptDTO, getStudentAccount } from './queries';
 
 async function assertStudentAccess(m: MembershipContext, studentId: string): Promise<void> {
   const student = await Student.findOne({ _id: studentId, organizationId: m.organizationId }).select('hostelId').lean();
@@ -74,6 +74,15 @@ billingRouter.post('/payments/:paymentId/void', requirePermission('payment.void'
   const receipt = await voidPayment(getMembership(req), getAuth(req).userId, paymentId, reason);
   await audit(req, { action: 'payment.void', entityType: 'Payment', entityId: paymentId, meta: { reason, amount: receipt.amount } });
   res.json({ data: receipt });
+});
+
+/* -------------------------------- invoices -------------------------------- */
+
+billingRouter.get('/invoices/:invoiceId', requirePermission('fee.read'), async (req, res) => {
+  const m = getMembership(req);
+  const invoice = await getInvoiceDTO(m.organizationId, idParam(req.params.invoiceId, 'Invoice'));
+  if (!canAccessHostel(m, invoice.hostelId)) throw notFound('Invoice');
+  res.json({ data: invoice });
 });
 
 /* ------------------------- invoice adjustments (owner) --------------------- */

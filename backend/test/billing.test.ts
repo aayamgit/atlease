@@ -144,6 +144,10 @@ describe('who may do what with money', () => {
     expect(receipt.collectedBy?.name).toBe('Test accountant');
 
     await api().get(`/v1/students/${student.id}/account`).set(bearer(warden)).expect(403);
+    const anyInvoice = (await account(owner.token, student.id)).invoices[0]!;
+    await api().get(`/v1/invoices/${anyInvoice.id}`).set(bearer(warden)).expect(403);
+    const fetched = await api().get(`/v1/invoices/${anyInvoice.id}`).set(bearer(accountant)).expect(200);
+    expect(fetched.body.data).toMatchObject({ id: anyInvoice.id, number: anyInvoice.number });
     await api().post(`/v1/students/${student.id}/payments`).set(bearer(warden)).send({ amount: 100, mode: 'cash' }).expect(403);
 
     const rent = (await account(owner.token, student.id)).invoices.find((i) => i.kind === 'rent')!;

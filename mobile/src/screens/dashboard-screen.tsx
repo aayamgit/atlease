@@ -1,3 +1,4 @@
+import { formatINR } from '@atlease/shared';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import {
@@ -71,6 +72,19 @@ export default function DashboardScreen() {
             <StatTile label="Admissions this month" value={String(data.admissionsThisMonth)} />
             <StatTile label="Checkouts in 30 days" value={String(data.checkoutsNext30Days)} />
           </Row>
+
+          {data.finance ? (
+            <Row style={styles.wrap} gap={Spacing.md}>
+              <StatTile label="Collected this month" value={formatINR(data.finance.collected)} tone="success" />
+              <StatTile label="Pending fees" value={formatINR(data.finance.pending)} tone="warning" />
+              <StatTile
+                label="Overdue"
+                value={formatINR(data.finance.overdueAmount)}
+                hint={`${data.finance.overdueStudents} students`}
+                tone="danger"
+              />
+            </Row>
+          ) : null}
 
           <SectionHeader title="Hostels" />
           {data.hostels.map((h) => (

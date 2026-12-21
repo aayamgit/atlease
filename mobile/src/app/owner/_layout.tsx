@@ -1,5 +1,5 @@
 import { RoleStack } from '@/components/role-navigation';
 
 export default function OwnerLayout() {
-  return <RoleStack canAddHostel />;
+  return <RoleStack area="owner" />;
 }

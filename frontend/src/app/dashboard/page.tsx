@@ -1,6 +1,6 @@
 'use client';
 
-import type { DashboardSummaryDTO, SessionInfoDTO } from '@atlease/shared';
+import { formatINR, type DashboardSummaryDTO, type SessionInfoDTO } from '@atlease/shared';
 import { api, useApi } from '@/lib/client';
 
 function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
@@ -50,6 +50,18 @@ export default function OverviewPage() {
             <Stat label="Admissions this month" value={data.admissionsThisMonth} />
             <Stat label="Checkouts in 30 days" value={data.checkoutsNext30Days} />
           </section>
+
+          {data.finance && (
+            <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <Stat label="Collected this month" value={formatINR(data.finance.collected)} />
+              <Stat label="Pending fees" value={formatINR(data.finance.pending)} />
+              <Stat
+                label="Overdue"
+                value={formatINR(data.finance.overdueAmount)}
+                hint={`${data.finance.overdueStudents} students · see Collections`}
+              />
+            </section>
+          )}
 
           <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
