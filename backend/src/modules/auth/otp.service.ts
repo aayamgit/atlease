@@ -3,6 +3,7 @@ import { env } from '../../config/env';
 import { generateOtp, keyedHash, safeEqual } from '../../lib/crypto';
 import { AppError, tooManyRequests } from '../../lib/errors';
 import { OtpChallenge } from '../../models/identity';
+import { logger } from '../../lib/logger';
 import { getSmsProvider } from './sms';
 
 
@@ -37,7 +38,11 @@ export async function requestOtp(phone: string, ip?: string): Promise<OtpRequest
     expiresAt: new Date(now + env.OTP_TTL_SECONDS * 1000),
     ip,
   });
-  await getSmsProvider().sendOtp(phone, code);
+  // SMS gateways can take 15+ seconds to answer, so the app gets its reply at once and the SMS
+  // goes out in the background. A failed send is logged; the user can ask again after the cooldown.
+  void getSmsProvider()
+    .sendOtp(phone, code)
+    .catch((err: unknown) => logger.error({ err, phone }, 'OTP SMS was not sent'));
 
   return { expiresIn: env.OTP_TTL_SECONDS, resendIn: env.OTP_RESEND_COOLDOWN_SECONDS };
 }

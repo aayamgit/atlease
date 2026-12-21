@@ -51,7 +51,7 @@ export function smsGatewayHubProvider(config: SmsGatewayHubConfig): SmsProvider 
       type HubResponse = { ErrorCode?: string; ErrorMessage?: string; JobId?: string };
       let body: HubResponse | null = null;
       try {
-        const res = await fetch(`${config.apiUrl}?${params.toString()}`, { signal: AbortSignal.timeout(15_000) });
+        const res = await fetch(`${config.apiUrl}?${params.toString()}`, { signal: AbortSignal.timeout(30_000) });
         body = (await res.json().catch(() => null)) as HubResponse | null;
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
       } catch (err) {

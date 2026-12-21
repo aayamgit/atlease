@@ -14,6 +14,12 @@ const userSchema = new Schema(
     status: { type: String, enum: ['active', 'disabled'], default: 'active', required: true },
     lastLoginAt: { type: Date },
     lastMembershipId: { type: ObjectId, ref: 'Membership' },
+    /** scrypt hash, set by the user after proving the number with an OTP. Never selected by default. */
+    passwordHash: { type: String, select: false },
+    passwordSetAt: { type: Date },
+    failedLoginAttempts: { type: Number, default: 0 },
+    /** Too many wrong passwords: password login is refused until then. */
+    lockedUntil: { type: Date },
   },
   { timestamps: true },
 );

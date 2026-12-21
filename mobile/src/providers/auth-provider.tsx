@@ -28,6 +28,9 @@ interface AuthContextValue {
   membership: MembershipDTO | null;
   requestOtp: (phone: string) => Promise<OtpRequestResponseDTO>;
   verifyOtp: (phone: string, code: string) => Promise<void>;
+  loginWithPassword: (phone: string, password: string) => Promise<void>;
+  /** First password or forgotten password, after an OTP. */
+  resetPassword: (phone: string, code: string, password: string) => Promise<void>;
   createOrganization: (input: CreateOrganizationInput) => Promise<void>;
   switchMembership: (membershipId: string) => Promise<void>;
   reload: () => Promise<void>;
@@ -75,15 +78,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const verifyOtp = useCallback(
-    async (phone: string, code: string) => {
+  /** Every way of logging in returns the same tokens + session; store them and show the app. */
+  const finishLogin = useCallback(
+    async (path: string, body: Record<string, unknown>) => {
       const login = await api.post<LoginResponseDTO>(
-        '/v1/auth/otp/verify',
-        {
-          phone,
-          code,
-          device: { platform: devicePlatform(), name: Device.modelName ?? undefined, appVersion: APP_VERSION },
-        },
+        path,
+        { ...body, device: { platform: devicePlatform(), name: Device.modelName ?? undefined, appVersion: APP_VERSION } },
         false,
       );
       setAccessToken(login.accessToken);
@@ -100,6 +100,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
     },
     [queryClient],
+  );
+
+  const verifyOtp = useCallback(
+    (phone: string, code: string) => finishLogin('/v1/auth/otp/verify', { phone, code }),
+    [finishLogin],
+  );
+
+  const loginWithPassword = useCallback(
+    (phone: string, password: string) => finishLogin('/v1/auth/login', { phone, password }),
+    [finishLogin],
+  );
+
+  const resetPassword = useCallback(
+    (phone: string, code: string, password: string) => finishLogin('/v1/auth/password/reset', { phone, code, password }),
+    [finishLogin],
   );
 
   const createOrganization = useCallback(
@@ -138,8 +153,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(() => {
     const session = state.status === 'signedIn' ? state.session : null;
     const membership = session?.memberships.find((m) => m.id === session.activeMembershipId) ?? null;
-    return { state, session, membership, requestOtp, verifyOtp, createOrganization, switchMembership, reload, logout };
-  }, [state, requestOtp, verifyOtp, createOrganization, switchMembership, reload, logout]);
+    return {
+      state,
+      session,
+      membership,
+      requestOtp,
+      verifyOtp,
+      loginWithPassword,
+      resetPassword,
+      createOrganization,
+      switchMembership,
+      reload,
+      logout,
+    };
+  }, [state, requestOtp, verifyOtp, loginWithPassword, resetPassword, createOrganization, switchMembership, reload, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

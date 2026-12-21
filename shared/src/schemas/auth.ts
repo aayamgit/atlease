@@ -18,6 +18,27 @@ export const otpVerifySchema = z.object({
 });
 export type OtpVerifyInput = z.infer<typeof otpVerifySchema>;
 
+export const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(72, 'Password is too long');
+
+export const passwordLoginSchema = z.object({
+  phone: phoneSchema,
+  password: z.string().min(1, 'Enter your password').max(72),
+  device: deviceInfoSchema.optional(),
+});
+export type PasswordLoginInput = z.infer<typeof passwordLoginSchema>;
+
+/** First-time password and forgotten password: prove the number with an OTP, then choose a password. */
+export const resetPasswordSchema = z.object({
+  phone: phoneSchema,
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit OTP'),
+  password: passwordSchema,
+  device: deviceInfoSchema.optional(),
+});
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(500) });
 
 export const logoutSchema = z.object({ refreshToken: z.string().min(20).max(500).optional() });

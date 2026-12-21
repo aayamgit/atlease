@@ -2,6 +2,8 @@ import {
   logoutSchema,
   otpRequestSchema,
   otpVerifySchema,
+  passwordLoginSchema,
+  resetPasswordSchema,
   pushTokenSchema,
   refreshSchema,
   switchMembershipSchema,
@@ -19,6 +21,8 @@ import { sendPushToUsers } from '../notifications/push.service';
 import {
   getSessionInfo,
   loginWithOtp,
+  loginWithPassword,
+  resetPasswordWithOtp,
   logout,
   refreshSession,
   switchMembership,
@@ -50,6 +54,17 @@ authRouter.post('/otp/request', limiter(10, 15), async (req, res) => {
 authRouter.post('/otp/verify', limiter(20, 15), async (req, res) => {
   const input = parse(otpVerifySchema, req.body);
   res.json({ data: await loginWithOtp(input, { ip: req.clientIp, userAgent: req.get('user-agent') }) });
+});
+
+authRouter.post('/login', limiter(20, 15), async (req, res) => {
+  const input = parse(passwordLoginSchema, req.body);
+  res.json({ data: await loginWithPassword(input, { ip: req.clientIp, userAgent: req.get('user-agent') }) });
+});
+
+/** Sets a first or new password after an OTP; logs in on this device and out everywhere else. */
+authRouter.post('/password/reset', limiter(20, 15), async (req, res) => {
+  const input = parse(resetPasswordSchema, req.body);
+  res.json({ data: await resetPasswordWithOtp(input, { ip: req.clientIp, userAgent: req.get('user-agent') }) });
 });
 
 authRouter.post('/refresh', limiter(120, 15), async (req, res) => {

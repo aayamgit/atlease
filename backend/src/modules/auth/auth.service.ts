@@ -3,6 +3,8 @@ import {
   type LoginResponseDTO,
   type MembershipDTO,
   type OtpVerifyInput,
+  type PasswordLoginInput,
+  type ResetPasswordInput,
   type RefreshResponseDTO,
   type SessionInfoDTO,
   type SwitchMembershipResponseDTO,
@@ -12,14 +14,17 @@ import type { Types } from 'mongoose';
 import { env } from '../../config/env';
 import type { AuthContext } from '../../lib/auth-context';
 import { randomToken, safeEqual, sha256 } from '../../lib/crypto';
-import { forbidden, notFound, unauthorized } from '../../lib/errors';
+import { AppError, forbidden, notFound, tooManyRequests, unauthorized } from '../../lib/errors';
+import { hashPassword, verifyPassword } from '../../lib/password';
 import { idOf, isDuplicateKeyError, isObjectIdString } from '../../lib/ids';
 import { signAccessToken } from '../../lib/jwt';
-import { DeviceToken, Membership, Organization, Session, User, type SessionDoc } from '../../models/identity';
+import { DeviceToken, Membership, Organization, Session, User, type SessionDoc, type UserDoc } from '../../models/identity';
 import { verifyOtp } from './otp.service';
 
 /** A parallel request may still present the previous refresh token for this long after rotation. */
 const REFRESH_GRACE_MS = 30_000;
+
+type DeviceInfo = OtpVerifyInput['device'];
 
 interface RequestMeta {
   ip?: string | undefined;
@@ -94,12 +99,9 @@ async function accessTokenForSession(session: SessionDoc): Promise<string> {
   return signAccessToken({ sub: idOf(session.userId), sid: session.id, mid });
 }
 
-export async function loginWithOtp(input: OtpVerifyInput, meta: RequestMeta): Promise<LoginResponseDTO> {
-  await verifyOtp(input.phone, input.code);
-
-  const { user, isNew } = await findOrCreateUser(input.phone);
+/** Opens a session on a new device for a user who has just proved who they are. */
+async function issueLogin(user: UserDoc, device: DeviceInfo | undefined, meta: RequestMeta, isNewUser: boolean): Promise<LoginResponseDTO> {
   if (user.status !== 'active') throw forbidden('This account is disabled', 'ACCOUNT_DISABLED');
-
   const memberships = await listMembershipDTOs(user._id);
   const activeMembershipId = pickDefaultMembership(
     memberships,
@@ -112,14 +114,13 @@ export async function loginWithOtp(input: OtpVerifyInput, meta: RequestMeta): Pr
     userId: user._id,
     refreshHash: sha256(secret),
     activeMembershipId,
-    device: input.device,
+    device,
     ip: meta.ip,
     userAgent: meta.userAgent,
     lastUsedAt: now,
     expiresAt: refreshExpiry(now),
   });
-  user.lastLoginAt = now;
-  await user.save();
+  await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: now } });
 
   return {
     accessToken: await signAccessToken({ sub: user.id, sid: session.id, mid: activeMembershipId ?? undefined }),
@@ -129,8 +130,60 @@ export async function loginWithOtp(input: OtpVerifyInput, meta: RequestMeta): Pr
     memberships,
     activeMembershipId,
     isSuperAdmin: env.SUPER_ADMIN_PHONES.includes(user.phone),
-    isNewUser: isNew,
+    isNewUser,
   };
+}
+
+export async function loginWithOtp(input: OtpVerifyInput, meta: RequestMeta): Promise<LoginResponseDTO> {
+  await verifyOtp(input.phone, input.code);
+  const { user, isNew } = await findOrCreateUser(input.phone);
+  return issueLogin(user, input.device, meta, isNew);
+}
+
+const MAX_PASSWORD_ATTEMPTS = 5;
+const LOCK_MINUTES = 15;
+
+/** Mobile number + password. Five wrong passwords lock password login for 15 minutes. */
+export async function loginWithPassword(input: PasswordLoginInput, meta: RequestMeta): Promise<LoginResponseDTO> {
+  const user = await User.findOne({ phone: input.phone }).select('+passwordHash');
+  if (!user?.passwordHash) {
+    throw new AppError(400, 'PASSWORD_NOT_SET', 'No password is set for this number yet. Verify it with an OTP to create one.');
+  }
+  const now = Date.now();
+  if (user.lockedUntil && user.lockedUntil.getTime() > now) {
+    const minutes = Math.ceil((user.lockedUntil.getTime() - now) / 60_000);
+    throw tooManyRequests(`Too many wrong passwords. Try again in ${minutes} minute(s), or reset your password with an OTP.`);
+  }
+  if (!(await verifyPassword(input.password, user.passwordHash))) {
+    const attempts = (user.failedLoginAttempts ?? 0) + 1;
+    const locked = attempts >= MAX_PASSWORD_ATTEMPTS;
+    await User.updateOne(
+      { _id: user._id },
+      locked
+        ? { $set: { failedLoginAttempts: 0, lockedUntil: new Date(now + LOCK_MINUTES * 60_000) } }
+        : { $set: { failedLoginAttempts: attempts } },
+    );
+    throw new AppError(400, 'WRONG_PASSWORD', 'Wrong mobile number or password', {
+      attemptsLeft: locked ? 0 : MAX_PASSWORD_ATTEMPTS - attempts,
+    });
+  }
+  await User.updateOne({ _id: user._id }, { $set: { failedLoginAttempts: 0 }, $unset: { lockedUntil: 1 } });
+  return issueLogin(user, input.device, meta, false);
+}
+
+/**
+ * First password and forgotten password. The OTP proves the number; the new password replaces any
+ * old one and every other device is logged out.
+ */
+export async function resetPasswordWithOtp(input: ResetPasswordInput, meta: RequestMeta): Promise<LoginResponseDTO> {
+  await verifyOtp(input.phone, input.code);
+  const { user, isNew } = await findOrCreateUser(input.phone);
+  await User.updateOne(
+    { _id: user._id },
+    { $set: { passwordHash: await hashPassword(input.password), passwordSetAt: new Date(), failedLoginAttempts: 0 }, $unset: { lockedUntil: 1 } },
+  );
+  await Session.updateMany({ userId: user._id, revokedAt: null }, { $set: { revokedAt: new Date(), revokeReason: 'password_reset' } });
+  return issueLogin(user, input.device, meta, isNew);
 }
 
 function splitRefreshToken(token: string): { sessionId: string; secret: string } {
