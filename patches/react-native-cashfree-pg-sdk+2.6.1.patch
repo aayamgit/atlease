@@ -1,0 +1,13 @@
+diff --git a/node_modules/react-native-cashfree-pg-sdk/android/build.gradle b/node_modules/react-native-cashfree-pg-sdk/android/build.gradle
+index 979f5ca..00174d3 100644
+--- a/node_modules/react-native-cashfree-pg-sdk/android/build.gradle
++++ b/node_modules/react-native-cashfree-pg-sdk/android/build.gradle
+@@ -17,7 +17,7 @@ android {
+   namespace "com.reactnativecashfreepgsdk"
+     defaultConfig {
+       minSdkVersion 21
+-      compileSdk 35
++      compileSdk 36
+     }
+ 
+     buildTypes {

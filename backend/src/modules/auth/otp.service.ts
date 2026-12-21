@@ -5,7 +5,7 @@ import { AppError, tooManyRequests } from '../../lib/errors';
 import { OtpChallenge } from '../../models/identity';
 import { getSmsProvider } from './sms';
 
-const OTP_TTL_SECONDS = 5 * 60;
+
 const MAX_OTPS_PER_HOUR = 5;
 const MAX_VERIFY_ATTEMPTS = 5;
 
@@ -34,12 +34,12 @@ export async function requestOtp(phone: string, ip?: string): Promise<OtpRequest
   await OtpChallenge.create({
     phone,
     codeHash: hashOtp(phone, code),
-    expiresAt: new Date(now + OTP_TTL_SECONDS * 1000),
+    expiresAt: new Date(now + env.OTP_TTL_SECONDS * 1000),
     ip,
   });
   await getSmsProvider().sendOtp(phone, code);
 
-  return { expiresIn: OTP_TTL_SECONDS, resendIn: env.OTP_RESEND_COOLDOWN_SECONDS };
+  return { expiresIn: env.OTP_TTL_SECONDS, resendIn: env.OTP_RESEND_COOLDOWN_SECONDS };
 }
 
 /** Throws unless `code` is the latest unexpired OTP for `phone`. A code works once. */

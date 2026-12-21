@@ -16,9 +16,13 @@
     "admin": "npm run dev -w @atlease/admin",
     "mobile": "npm run start -w @atlease/mobile",
     "test": "npm run test -w @atlease/backend",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "postinstall": "patch-package"
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "devDependencies": {
+    "patch-package": "^8.0.1"
   }
 }

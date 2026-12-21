@@ -51,7 +51,21 @@ const schema = z
     ),
     TRIAL_DAYS: z.coerce.number().int().min(0).max(365).default(14),
 
-    SMS_PROVIDER: z.enum(['console']).default('console'),
+    SMS_PROVIDER: z.enum(['console', 'smsgatewayhub']).default('console'),
+    /** SMSGatewayHub (India, DLT). The OTP text must match the DLT-registered template exactly. */
+    SMS_API_URL: z.url().default('https://www.smsgatewayhub.com/api/mt/SendSMS'),
+    SMS_API_KEY: z.string().optional(),
+    SMS_SENDER_ID: z.string().optional(),
+    SMS_DLT_ENTITY_ID: z.string().optional(),
+    SMS_DLT_TEMPLATE_ID: z.string().optional(),
+    /** e.g. "{otp} is your OTP for Atlease. Valid for 10 minutes." */
+    SMS_OTP_TEMPLATE: z.string().optional(),
+    /** 2 = transactional on most SMSGatewayHub accounts; some accounts use "OTP". */
+    SMS_CHANNEL: z.string().default('2'),
+    /** Route id from the SMSGatewayHub panel, if the account needs one. */
+    SMS_ROUTE: z.string().optional(),
+    /** How long an OTP works. Keep it equal to what the SMS text promises. */
+    OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(300),
     /** Fixed OTP for local development and tests. Refused in production. */
     OTP_DEV_CODE: z
       .string()
@@ -66,6 +80,14 @@ const schema = z
     PUBLIC_API_URL: z.url().optional().or(z.literal('').transform(() => undefined)),
   })
   .superRefine((env, ctx) => {
+    if (env.SMS_PROVIDER === 'smsgatewayhub') {
+      for (const key of ['SMS_API_KEY', 'SMS_SENDER_ID', 'SMS_DLT_ENTITY_ID', 'SMS_DLT_TEMPLATE_ID', 'SMS_OTP_TEMPLATE'] as const) {
+        if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required when SMS_PROVIDER=smsgatewayhub` });
+      }
+      if (env.SMS_OTP_TEMPLATE && !env.SMS_OTP_TEMPLATE.includes('{otp}')) {
+        ctx.addIssue({ code: 'custom', path: ['SMS_OTP_TEMPLATE'], message: 'SMS_OTP_TEMPLATE must contain {otp}' });
+      }
+    }
     if (env.NODE_ENV === 'production' && env.OTP_DEV_CODE) {
       ctx.addIssue({
         code: 'custom',
