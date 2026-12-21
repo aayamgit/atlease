@@ -70,8 +70,8 @@ transfer and checkout, tenant isolation, staff permissions and the super admin r
 
 **Backend → DigitalOcean App Platform.**
 
-1. Create App → GitHub → this repo, branch `main`, **Source directory `/`** (the repo root). App Platform
-   finds the root `Dockerfile` and builds only the backend with it.
+1. Create App → GitHub → this repo, branch `main`. **Source directory `/`** (the repo root, not `backend`) and
+   **Dockerfile path `backend/Dockerfile`**. The build needs the root because the backend uses `shared/`.
 2. HTTP port **8080**, health check path **`/health`**.
 3. Environment variables (mark secrets as encrypted): `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`,
    `DATA_ENCRYPTION_KEY`, `BFF_SHARED_SECRET`, `SUPER_ADMIN_PHONES`, and `PUBLIC_API_URL` (the app's https

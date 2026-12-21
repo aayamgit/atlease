@@ -1,9 +1,10 @@
-# Atlease backend (API) image. It lives at the repository root because the backend uses the
-# shared/ folder; only the backend and shared are built into it.
+# Atlease backend (API) image.
+# The build context must be the REPOSITORY ROOT (not backend/), because the backend uses the
+# shared/ folder and the root package-lock.json. Only the backend and shared are built.
 #
-# DigitalOcean App Platform: Source directory "/" (repo root). App Platform finds this
-# Dockerfile by itself. HTTP port 8080. Health check path /health.
-# Local build: docker build -t atlease-backend .
+# DigitalOcean App Platform:  Source directory "/"   Dockerfile path "backend/Dockerfile"
+#                             HTTP port 8080         Health check path "/health"
+# Local build (from the repo root):  docker build -f backend/Dockerfile -t atlease-backend .
 
 FROM node:24-alpine AS build
 WORKDIR /app
