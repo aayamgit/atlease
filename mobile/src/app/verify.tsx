@@ -1,23 +1,36 @@
-import { formatPhone, passwordSchema } from '@atlease/shared';
+import { formatPhone, passwordSchema, type HostelSummaryDTO } from '@atlease/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { AppText, Button, InlineError, Screen, TextField } from '@/components/ui';
-import { ApiError } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { uploadHostelPhotos } from '@/lib/photos';
+import { clearSignupDraft, getSignupDraft } from '@/lib/signup-draft';
 import { useAuth } from '@/providers/auth-provider';
 
-/** Proves the mobile number with an OTP and sets a new password (first time or forgotten). */
+type Mode = 'create' | 'forgot' | 'signup';
+
+const TITLES: Record<Mode, string> = {
+  create: 'Create password',
+  forgot: 'Reset password',
+  signup: 'Verify number',
+};
+
+/**
+ * Proves the mobile number with an OTP and sets a password: first time, forgotten, or the last
+ * step of sign up (which also creates the account, and for owners the hostel).
+ */
 export default function VerifyScreen() {
-  const params = useLocalSearchParams<{ phone: string; resendIn?: string; mode?: 'create' | 'forgot' }>();
+  const params = useLocalSearchParams<{ phone: string; resendIn?: string; mode?: Mode }>();
   const phone = params.phone ?? '';
-  const forgot = params.mode === 'forgot';
-  const { resetPassword, requestOtp } = useAuth();
+  const mode: Mode = params.mode === 'forgot' || params.mode === 'signup' ? params.mode : 'create';
+  const { resetPassword, register, requestOtp } = useAuth();
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(Number(params.resendIn ?? 30));
 
   useEffect(() => {
@@ -25,6 +38,33 @@ export default function VerifyScreen() {
     const timer = setTimeout(() => setResendIn((s) => s - 1), 1000);
     return () => clearTimeout(timer);
   }, [resendIn]);
+
+  const signUp = async () => {
+    const draft = getSignupDraft();
+    if (!draft || draft.phone !== phone) {
+      setError('Your sign up details were lost. Please go back and fill the form again.');
+      setLoading(null);
+      return;
+    }
+    let photoFailures = 0;
+    await register(
+      { phone, code, password, name: draft.name, accountType: draft.accountType, ...(draft.hostel ? { hostel: draft.hostel } : {}) },
+      // Signed in, before the app moves on: upload the hostel photos chosen in the form.
+      async () => {
+        if (draft.photos.length === 0) return;
+        const [hostel] = await api.get<HostelSummaryDTO[]>('/v1/hostels');
+        if (!hostel) return;
+        const { failed } = await uploadHostelPhotos(hostel.id, draft.photos, (done, total) =>
+          setLoading(done < total ? `Uploading photo ${done + 1} of ${total}…` : 'Finishing…'),
+        );
+        photoFailures = failed;
+      },
+    );
+    clearSignupDraft();
+    if (photoFailures > 0) {
+      Alert.alert('Welcome to atLease', `${photoFailures} photos could not be uploaded. You can add them again from your hostel page.`);
+    }
+  };
 
   const submit = async () => {
     if (!/^\d{6}$/.test(code)) {
@@ -40,14 +80,19 @@ export default function VerifyScreen() {
       setError('The two passwords do not match');
       return;
     }
-    setLoading(true);
+    setLoading(mode === 'signup' ? 'Creating your account…' : 'Saving…');
     setError(null);
     try {
       // On success the router guards move to the signed-in screens by themselves.
-      await resetPassword(phone, code, password);
+      if (mode === 'signup') await signUp();
+      else await resetPassword(phone, code, password);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
-      setLoading(false);
+      if (err instanceof ApiError && err.code === 'ACCOUNT_EXISTS') {
+        setError(`${err.message}`);
+      } else {
+        setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      }
+      setLoading(null);
     }
   };
 
@@ -64,11 +109,10 @@ export default function VerifyScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen>
-        <AppText variant="heading" style={styles.heading}>
-          {forgot ? 'Reset your password' : 'Create your password'}
+      <Screen title={TITLES[mode]} back>
+        <AppText color="textSecondary">
+          Enter the 6-digit OTP sent by SMS to {formatPhone(phone)}, then choose a password for logging in.
         </AppText>
-        <AppText color="textSecondary">Enter the 6-digit OTP sent by SMS to {formatPhone(phone)}, then choose a password.</AppText>
         <TextField
           label="OTP"
           value={code}
@@ -84,7 +128,7 @@ export default function VerifyScreen() {
           autoFocus
         />
         <TextField
-          label="New password"
+          label="Password"
           value={password}
           onChangeText={setPassword}
           placeholder="At least 8 characters"
@@ -108,14 +152,18 @@ export default function VerifyScreen() {
         />
         <Button title={showPassword ? 'Hide passwords' : 'Show passwords'} variant="ghost" onPress={() => setShowPassword((v) => !v)} />
         <InlineError message={error} />
-        <Button title="Save password and log in" onPress={() => void submit()} loading={loading} />
+        <Button
+          title={loading ?? (mode === 'signup' ? 'Create account' : 'Save password and log in')}
+          onPress={() => void submit()}
+          loading={loading !== null && !loading.startsWith('Uploading')}
+          disabled={loading !== null}
+        />
         <Button
           title={resendIn > 0 ? `Resend OTP in ${resendIn}s` : 'Resend OTP'}
           variant="ghost"
-          disabled={resendIn > 0}
+          disabled={resendIn > 0 || loading !== null}
           onPress={resend}
         />
-        <Button title="Back to login" variant="ghost" onPress={() => router.back()} />
       </Screen>
     </KeyboardAvoidingView>
   );
@@ -123,5 +171,4 @@ export default function VerifyScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  heading: { marginTop: 48 },
 });

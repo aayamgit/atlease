@@ -3,8 +3,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppText, Badge, Card, EmptyState, ErrorState, ListRow, LoadingState, OptionGroup, Screen, TextField } from '@/components/ui';
 import { STUDENT_STATUS_TONE } from '@/constants/theme';
-import { useStudents } from '@/lib/queries';
-import { useRoleBase } from '@/lib/roles';
+import { useHostels, useStudents } from '@/lib/queries';
+import { useCan, useRoleBase } from '@/lib/roles';
 
 type Filter = StudentStatus | 'all';
 
@@ -27,6 +27,16 @@ export const STUDENT_STATUS_LABEL: Record<StudentStatus, string> = {
 
 export default function StudentsScreen() {
   const base = useRoleBase();
+  const canAdmit = useCan('student.manage');
+  const hostels = useHostels(canAdmit);
+  /** A tenant is admitted to a vacant bed, so "Add" opens the rooms of the hostel (or the hostel list). */
+  const addTenant = () => {
+    const list = hostels.data ?? [];
+    const [only] = list;
+    if (list.length === 1 && only) router.push(`${base}/hostel/${only.id}`);
+    else if (base === '/owner') router.push('/owner/properties');
+    else router.push(base);
+  };
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('active');
@@ -40,8 +50,11 @@ export default function StudentsScreen() {
   const { data, isLoading, error, refetch, isRefetching } = useStudents(query, filter);
 
   return (
-    <Screen refreshing={isRefetching} onRefresh={() => void refetch()}>
-      <AppText variant="title">Students</AppText>
+    <Screen
+      title="Tenants"
+      addButtons={canAdmit ? [{ label: 'tenant', onPress: addTenant }] : undefined}
+      refreshing={isRefetching}
+      onRefresh={() => void refetch()}>
       <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Name or phone number" autoCorrect={false} />
       <OptionGroup label="Show" options={FILTERS} value={filter} onChange={setFilter} />
 

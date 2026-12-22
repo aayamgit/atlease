@@ -14,7 +14,7 @@ export default function OfflineScreen() {
   };
 
   return (
-    <Screen>
+    <Screen back={false}>
       <Card style={{ marginTop: 64 }}>
         <AppText variant="heading">Cannot reach Atlease</AppText>
         <AppText color="textSecondary">Check your internet connection and try again.</AppText>

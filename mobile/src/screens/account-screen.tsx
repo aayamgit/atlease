@@ -16,8 +16,7 @@ export default function AccountScreen({ children }: { children?: ReactNode }) {
   };
 
   return (
-    <Screen>
-      <AppText variant="title">Account</AppText>
+    <Screen title="Account">
       <Card>
         <AppText variant="subheading">{session.user.name ?? 'Your account'}</AppText>
         <AppText color="textSecondary">{formatPhone(session.user.phone)}</AppText>

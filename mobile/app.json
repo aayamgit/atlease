@@ -34,7 +34,7 @@
     "android": {
       "package": "com.atlease.app",
       "adaptiveIcon": {
-        "backgroundColor": "#292B66",
+        "backgroundColor": "#1B1C5A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -49,7 +49,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#292B66",
+          "backgroundColor": "#1B1C5A",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 150
         }

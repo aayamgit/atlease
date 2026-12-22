@@ -42,8 +42,7 @@ export default function CollectionsScreen() {
   };
 
   return (
-    <Screen refreshing={summary.isRefetching || dues.isRefetching} onRefresh={refresh}>
-      <AppText variant="title">Collections</AppText>
+    <Screen title="Payments" refreshing={summary.isRefetching || dues.isRefetching} onRefresh={refresh}>
 
       {summary.isLoading ? (
         <LoadingState />

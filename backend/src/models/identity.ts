@@ -1,4 +1,4 @@
-import { DEVICE_PLATFORMS, HOSTEL_ACCESS, MEMBERSHIP_STATUSES, ORG_STATUSES, ROLES } from '@atlease/shared';
+import { DEVICE_PLATFORMS, HOSTEL_ACCESS, MEMBERSHIP_STATUSES, ORG_STATUSES, ROLES, SIGNUP_ACCOUNT_TYPES } from '@atlease/shared';
 import { model, Schema, type HydratedDocument, type InferSchemaType } from 'mongoose';
 
 const { ObjectId } = Schema.Types;
@@ -20,6 +20,8 @@ const userSchema = new Schema(
     failedLoginAttempts: { type: Number, default: 0 },
     /** Too many wrong passwords: password login is refused until then. */
     lockedUntil: { type: Date },
+    /** Who they said they are when they signed up. Access still comes only from memberships. */
+    signupAs: { type: String, enum: SIGNUP_ACCOUNT_TYPES },
   },
   { timestamps: true },
 );

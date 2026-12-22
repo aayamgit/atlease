@@ -77,6 +77,7 @@ export function toStudentDetailDTO(
       ? {
           line1: s.permanentAddress.line1,
           line2: s.permanentAddress.line2 ?? null,
+          district: s.permanentAddress.district ?? null,
           city: s.permanentAddress.city,
           state: s.permanentAddress.state,
           pincode: s.permanentAddress.pincode,
@@ -85,12 +86,21 @@ export function toStudentDetailDTO(
     idProof: s.idProofType && s.idProofLast4 ? { type: s.idProofType, last4: s.idProofLast4 } : null,
     institution: s.institution?.name
       ? {
+          type: s.institution.type ?? null,
           name: s.institution.name,
           course: s.institution.course ?? null,
           year: s.institution.year ?? null,
           studentId: s.institution.studentId ?? null,
+          address: s.institution.address ?? null,
+          contactPhone: s.institution.contactPhone ?? null,
         }
       : null,
+    documents: (s.documents ?? []).map((d) => ({
+      id: idOf(d._id),
+      kind: d.kind,
+      contentType: d.contentType,
+      path: `/v1/students/${idOf(s._id)}/documents/${idOf(d._id)}`,
+    })),
     guardians: s.guardians.map((g) => ({
       name: g.name,
       relation: g.relation,

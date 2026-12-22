@@ -4,8 +4,19 @@ import type {
   MembershipDTO,
   OtpRequestResponseDTO,
   SessionInfoDTO,
+  SignupAccountType,
+  SignupHostelInput,
   SwitchMembershipResponseDTO,
 } from '@atlease/shared';
+
+export interface RegisterRequest {
+  phone: string;
+  code: string;
+  password: string;
+  name: string;
+  accountType: SignupAccountType;
+  hostel?: SignupHostelInput;
+}
 import { useQueryClient } from '@tanstack/react-query';
 import * as Device from 'expo-device';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -31,6 +42,8 @@ interface AuthContextValue {
   loginWithPassword: (phone: string, password: string) => Promise<void>;
   /** First password or forgotten password, after an OTP. */
   resetPassword: (phone: string, code: string, password: string) => Promise<void>;
+  /** Sign up after an OTP. `beforeShow` runs signed in, before the app moves on (e.g. photo uploads). */
+  register: (input: RegisterRequest, beforeShow?: () => Promise<void>) => Promise<void>;
   createOrganization: (input: CreateOrganizationInput) => Promise<void>;
   switchMembership: (membershipId: string) => Promise<void>;
   reload: () => Promise<void>;
@@ -78,9 +91,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  /** Every way of logging in returns the same tokens + session; store them and show the app. */
+  /**
+   * Every way of logging in returns the same tokens + session; store them and show the app.
+   * `beforeShow` runs once the new access token works but before the app switches screens.
+   */
   const finishLogin = useCallback(
-    async (path: string, body: Record<string, unknown>) => {
+    async (path: string, body: Record<string, unknown>, beforeShow?: () => Promise<void>) => {
       const login = await api.post<LoginResponseDTO>(
         path,
         { ...body, device: { platform: devicePlatform(), name: Device.modelName ?? undefined, appVersion: APP_VERSION } },
@@ -88,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       setAccessToken(login.accessToken);
       await setRefreshToken(login.refreshToken);
+      if (beforeShow) await beforeShow().catch(() => undefined);
       queryClient.clear();
       setState({
         status: 'signedIn',
@@ -114,6 +131,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resetPassword = useCallback(
     (phone: string, code: string, password: string) => finishLogin('/v1/auth/password/reset', { phone, code, password }),
+    [finishLogin],
+  );
+
+  const register = useCallback(
+    (input: RegisterRequest, beforeShow?: () => Promise<void>) => finishLogin('/v1/auth/register', { ...input }, beforeShow),
     [finishLogin],
   );
 
@@ -161,12 +183,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyOtp,
       loginWithPassword,
       resetPassword,
+      register,
       createOrganization,
       switchMembership,
       reload,
       logout,
     };
-  }, [state, requestOtp, verifyOtp, loginWithPassword, resetPassword, createOrganization, switchMembership, reload, logout]);
+  }, [state, requestOtp, verifyOtp, loginWithPassword, resetPassword, register, createOrganization, switchMembership, reload, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

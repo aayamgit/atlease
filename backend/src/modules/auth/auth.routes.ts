@@ -6,6 +6,7 @@ import {
   resetPasswordSchema,
   pushTokenSchema,
   refreshSchema,
+  registerSchema,
   switchMembershipSchema,
   updateProfileSchema,
 } from '@atlease/shared';
@@ -25,6 +26,7 @@ import {
   resetPasswordWithOtp,
   logout,
   refreshSession,
+  registerWithOtp,
   switchMembership,
   toUserDTO,
 } from './auth.service';
@@ -67,7 +69,13 @@ authRouter.post('/password/reset', limiter(20, 15), async (req, res) => {
   res.json({ data: await resetPasswordWithOtp(input, { ip: req.clientIp, userAgent: req.get('user-agent') }) });
 });
 
-authRouter.post('/refresh', limiter(120, 15), async (req, res) => {
+/** Sign up with an OTP. A hostel owner's business and first hostel are created at the same time. */
+authRouter.post('/register', limiter(10, 15), async (req, res) => {
+  const input = parse(registerSchema, req.body);
+  res.status(201).json({ data: await registerWithOtp(input, { ip: req.clientIp, userAgent: req.get('user-agent') }) });
+});
+
+authRouter.post('/refresh',limiter(120, 15), async (req, res) => {
   const { refreshToken } = parse(refreshSchema, req.body);
   res.json({ data: await refreshSession(refreshToken) });
 });

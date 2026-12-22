@@ -7,7 +7,9 @@ import {
   GENDERS,
   GUARDIAN_RELATIONS,
   ID_PROOF_TYPES,
+  INSTITUTION_TYPES,
   STAY_STATUSES,
+  STUDENT_DOCUMENT_KINDS,
   STUDENT_STATUSES,
 } from '@atlease/shared';
 import { model, Schema, type HydratedDocument, type InferSchemaType, type Types } from 'mongoose';
@@ -27,6 +29,17 @@ const guardianSchema = new Schema(
     isEmergencyContact: { type: Boolean, default: false, required: true },
   },
   { _id: false },
+);
+
+/** A stored photo or ID paper. The file is in private storage under `key`. */
+export const studentDocumentSchema = new Schema(
+  {
+    kind: { type: String, enum: STUDENT_DOCUMENT_KINDS, required: true },
+    key: { type: String, required: true },
+    contentType: { type: String, required: true },
+    size: { type: Number, required: true },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
 );
 
 /**
@@ -52,12 +65,17 @@ const studentSchema = new Schema(
     /** AES-256-GCM encrypted ID number. Never selected unless asked for. */
     idProofNumberEnc: { type: String, select: false },
     institution: {
+      type: { type: String, enum: INSTITUTION_TYPES },
       name: { type: String },
       course: { type: String },
       year: { type: String },
       studentId: { type: String },
+      address: { type: String },
+      contactPhone: { type: String },
     },
     guardians: { type: [guardianSchema], default: [] },
+    /** Photos and ID papers, in private storage. */
+    documents: { type: [studentDocumentSchema], default: [] },
     foodPreference: { type: String, enum: FOOD_PREFERENCES },
     medicalNotes: { type: String },
     status: { type: String, enum: STUDENT_STATUSES, default: 'lead', required: true },

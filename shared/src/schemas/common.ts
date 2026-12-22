@@ -26,9 +26,30 @@ export const phoneSchema = z
     return phone;
   });
 
+/** "aayamhostel.in" -> "https://aayamhostel.in". Only http(s) addresses are accepted. */
+export const websiteSchema = z
+  .string()
+  .trim()
+  .max(200)
+  .transform((value, ctx) => {
+    const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+    if (!/^https?:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?(\/[^\s]*)?$/i.test(withScheme)) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a valid website, e.g. aayamhostel.in' });
+      return z.NEVER;
+    }
+    return withScheme.replace(/\/$/, '');
+  });
+
+/** Up to three contact numbers, no repeats. */
+export const contactPhonesSchema = z
+  .array(phoneSchema)
+  .max(3, 'Add up to 3 numbers')
+  .refine((list) => new Set(list).size === list.length, 'The same number is added twice');
+
 export const addressSchema = z.object({
   line1: z.string().trim().min(3).max(200),
   line2: z.string().trim().max(200).optional(),
+  district: z.string().trim().min(2).max(80).optional(),
   city: z.string().trim().min(2).max(80),
   state: z.string().trim().min(2).max(80),
   pincode: z.string().trim().regex(/^\d{6}$/, 'Pincode must be 6 digits'),

@@ -1,24 +1,22 @@
+import { HOSTEL_CATEGORY_LABELS, UNIT_TYPE_LABELS } from '@atlease/shared';
 import { router } from 'expo-router';
-import { StyleSheet } from 'react-native';
-import { AppText, Badge, Button, Card, EmptyState, ErrorState, LoadingState, ProgressBar, Row, Screen } from '@/components/ui';
+import { Pressable, StyleSheet } from 'react-native';
+import { AppText, Badge, Card, EmptyState, ErrorState, LoadingState, ProgressBar, Row, Screen } from '@/components/ui';
 import { useHostels } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
-
-const CATEGORY_LABEL = { boys: 'Boys', girls: 'Girls', coliving: 'Co-living' } as const;
 
 export default function PropertiesScreen() {
   const base = useRoleBase();
   const canCreate = useCan('hostel.create');
+  const canEdit = useCan('hostel.manage') && base === '/owner';
   const { data, isLoading, error, refetch, isRefetching } = useHostels();
 
   return (
-    <Screen refreshing={isRefetching} onRefresh={() => void refetch()}>
-      <Row>
-        <AppText variant="title" style={styles.flex}>
-          Hostels
-        </AppText>
-        {canCreate ? <Button title="Add" variant="secondary" onPress={() => router.push('/owner/hostel/new')} /> : null}
-      </Row>
+    <Screen
+      title="Hostels"
+      refreshing={isRefetching}
+      onRefresh={() => void refetch()}
+      addButtons={canCreate ? [{ label: 'hostel / PG', onPress: () => router.push('/owner/hostel/new') }] : undefined}>
       {isLoading ? (
         <LoadingState />
       ) : error ? (
@@ -32,15 +30,27 @@ export default function PropertiesScreen() {
               <AppText variant="subheading" style={styles.flex}>
                 {h.name}
               </AppText>
-              <Badge label={CATEGORY_LABEL[h.category]} tone="info" />
+              <Badge label={`${UNIT_TYPE_LABELS[h.unitType]} · ${HOSTEL_CATEGORY_LABELS[h.category]}`} tone="info" />
             </Row>
             <AppText variant="caption" color="textSecondary">
-              {h.code} · {h.address.city} · {h.roomCount} rooms · {h.beds.total} beds
+              {h.code}
+              {h.address ? ` · ${h.address.city}` : ''} · {h.roomCount} rooms · {h.beds.total} beds
             </AppText>
             <ProgressBar value={h.occupancyPct} />
             <AppText variant="caption" color="textSecondary">
               {h.occupancyPct}% occupied · {h.beds.available} vacant · {h.beds.reserved} reserved
             </AppText>
+            {canEdit ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => router.push(`/owner/hostel/${h.id}/edit`)}
+                style={({ pressed }) => [styles.edit, pressed && styles.pressed]}>
+                <AppText variant="label" color="primary">
+                  {h.address ? 'Edit details & photos' : 'Add address & photos'}
+                </AppText>
+              </Pressable>
+            ) : null}
           </Card>
         ))
       )}
@@ -48,4 +58,8 @@ export default function PropertiesScreen() {
   );
 }
 
-const styles = StyleSheet.create({ flex: { flex: 1 } });
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  edit: { alignSelf: 'flex-start', paddingVertical: 4 },
+  pressed: { opacity: 0.6 },
+});

@@ -154,6 +154,8 @@ export async function admitStudent(
   actorUserId: string,
   hostel: HostelDoc,
   input: AdmitStudentInput,
+  /** Admission from an admission link: the bed held for that link may be taken. */
+  options: { inviteId?: Types.ObjectId | undefined } = {},
 ): Promise<StudentDetailDTO> {
   if (hostel.status !== 'active') throw conflict('This hostel is archived', 'HOSTEL_ARCHIVED');
   assertGenderAllowed(hostel.category, input.student.gender);
@@ -164,6 +166,11 @@ export async function admitStudent(
   const studentId = await withTransaction(async (session) => {
     const bed = await Bed.findOne({ _id: input.bedId, hostelId: hostel._id, deletedAt: null }).session(session);
     if (!bed) throw notFound('Bed');
+    // The bed kept for this admission link is released to this admission inside the transaction.
+    if (options.inviteId && bed.status === 'reserved' && bed.heldForInviteId?.equals(options.inviteId)) {
+      await Bed.updateOne({ _id: bed._id }, { $set: { status: 'available', heldForInviteId: null } }, { session });
+      bed.status = 'available';
+    }
     if (bed.status !== 'available') throw conflict('This bed is not available', 'BED_NOT_AVAILABLE');
     const room = await Room.findById(bed.roomId).session(session);
     if (!room || room.status !== 'active') {

@@ -41,16 +41,24 @@ export function onSessionEnded(listener: (() => void) | null): void {
   sessionEndedListener = listener;
 }
 
+/** The current access token, for requests the app does not make itself (e.g. loading a photo). */
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  /** Send a file as the request body instead of JSON. */
+  file?: { blob: Blob; contentType: string };
   /** Send the access token. Default true. */
   auth?: boolean;
 }
 
-async function send<T>(path: string, { method = 'GET', body, auth = true }: RequestOptions): Promise<T> {
+async function send<T>(path: string, { method = 'GET', body, file, auth = true }: RequestOptions): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (file) headers['Content-Type'] = file.contentType;
+  else if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
   let res: Response;
@@ -58,7 +66,7 @@ async function send<T>(path: string, { method = 'GET', body, auth = true }: Requ
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(file ? { body: file.blob } : body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach Atlease. Check your internet connection and try again.');
@@ -130,4 +138,9 @@ export const api = {
   delete: (path: string) => request<void>(path, { method: 'DELETE' }),
   /** For list endpoints that also return `meta`. */
   page: <T>(path: string) => request<T>(path),
+  /** POSTs a local file (e.g. a photo's file:// uri) as the raw request body. */
+  upload: async <T>(path: string, fileUri: string, contentType: string) => {
+    const blob = await (await fetch(fileUri)).blob();
+    return request<{ data: T }>(path, { method: 'POST', file: { blob, contentType } }).then((r) => r.data);
+  },
 };

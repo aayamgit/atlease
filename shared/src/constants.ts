@@ -39,8 +39,110 @@ export type HostelAccess = (typeof HOSTEL_ACCESS)[number];
 export const ORG_STATUSES = ['trial', 'active', 'suspended', 'cancelled'] as const;
 export type OrgStatus = (typeof ORG_STATUSES)[number];
 
+/** Who a person said they are when they signed up. Their real roles still come from memberships. */
+export const SIGNUP_ACCOUNT_TYPES = ['owner', 'staff', 'student', 'guardian'] as const;
+export type SignupAccountType = (typeof SIGNUP_ACCOUNT_TYPES)[number];
+
+export const SIGNUP_ACCOUNT_TYPE_LABELS: Record<SignupAccountType, string> = {
+  owner: 'Hostel Owner',
+  staff: 'Hostel Warden / Manager',
+  student: 'Student',
+  guardian: 'Parent / Guardian',
+};
+
+/** A link sent to a new tenant to fill in their own admission form. */
+export const INVITE_STATUSES = ['pending', 'submitted', 'cancelled', 'expired'] as const;
+export type InviteStatus = (typeof INVITE_STATUSES)[number];
+/** How long an admission link works. */
+export const INVITE_TTL_DAYS = 7;
+
 export const HOSTEL_CATEGORIES = ['boys', 'girls', 'coliving'] as const;
 export type HostelCategory = (typeof HOSTEL_CATEGORIES)[number];
+
+export const HOSTEL_CATEGORY_LABELS: Record<HostelCategory, string> = {
+  boys: 'Boys',
+  girls: 'Girls',
+  coliving: 'Co-ed',
+};
+
+/** What kind of place a hostel record is. */
+export const UNIT_TYPES = ['hostel', 'pg', 'other'] as const;
+export type UnitType = (typeof UNIT_TYPES)[number];
+
+export const UNIT_TYPE_LABELS: Record<UnitType, string> = {
+  hostel: 'Hostel',
+  pg: 'PG',
+  other: 'Other',
+};
+
+/** Which part of the hostel a photo shows. */
+export const HOSTEL_PHOTO_CATEGORIES = ['exterior', 'rooms', 'mess', 'office', 'lobby', 'washroom'] as const;
+export type HostelPhotoCategory = (typeof HOSTEL_PHOTO_CATEGORIES)[number];
+
+export const HOSTEL_PHOTO_CATEGORY_LABELS: Record<HostelPhotoCategory, string> = {
+  exterior: 'Exterior',
+  rooms: 'Rooms',
+  mess: 'Mess',
+  office: 'Office',
+  lobby: 'Lobby',
+  washroom: 'Washroom',
+};
+
+/** Hostel photos: how many each category may have, how many in all, and the largest upload accepted. */
+export const MAX_PHOTOS_BY_CATEGORY: Record<HostelPhotoCategory, number> = {
+  exterior: 4,
+  rooms: 8,
+  mess: 4,
+  office: 2,
+  lobby: 4,
+  washroom: 4,
+};
+export const MAX_HOSTEL_PHOTOS = Object.values(MAX_PHOTOS_BY_CATEGORY).reduce((a, b) => a + b, 0);
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+export const PHOTO_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export type PhotoContentType = (typeof PHOTO_CONTENT_TYPES)[number];
+
+/** Where a tenant studies or works. The `course` field holds class / course / degree / designation. */
+export const INSTITUTION_TYPES = ['school', 'coaching', 'college', 'office', 'other'] as const;
+export type InstitutionType = (typeof INSTITUTION_TYPES)[number];
+
+export const INSTITUTION_TYPE_LABELS: Record<InstitutionType, string> = {
+  school: 'School',
+  coaching: 'Coaching',
+  college: 'College',
+  office: 'Office',
+  other: 'Other',
+};
+
+/** What the `course` field is called for each type; null = not asked. */
+export const INSTITUTION_DETAIL_LABELS: Record<InstitutionType, string | null> = {
+  school: 'Class',
+  coaching: 'Course',
+  college: 'Degree',
+  office: 'Designation',
+  other: null,
+};
+
+/** Photos and papers a tenant adds to their admission form. */
+export const STUDENT_DOCUMENT_KINDS = [
+  'student_photo',
+  'guardian_photo',
+  'student_id_proof',
+  'guardian_id_proof',
+  'institution_id',
+] as const;
+export type StudentDocumentKind = (typeof STUDENT_DOCUMENT_KINDS)[number];
+
+export const STUDENT_DOCUMENT_LABELS: Record<StudentDocumentKind, string> = {
+  student_photo: 'Your photo',
+  guardian_photo: 'Parent photo',
+  student_id_proof: 'Your Aadhaar card',
+  guardian_id_proof: 'Father / mother Aadhaar card',
+  institution_id: 'College / office ID card',
+};
+
+/** Photos or a PDF, up to MAX_PHOTO_BYTES. */
+export const DOCUMENT_CONTENT_TYPES = [...PHOTO_CONTENT_TYPES, 'application/pdf'] as const;
 
 export const HOSTEL_STATUSES = ['active', 'archived'] as const;
 export type HostelStatus = (typeof HOSTEL_STATUSES)[number];
@@ -104,7 +206,7 @@ export type FoodPreference = (typeof FOOD_PREFERENCES)[number];
 export const ID_PROOF_TYPES = ['aadhaar', 'pan', 'passport', 'driving_license', 'voter_id', 'other'] as const;
 export type IdProofType = (typeof ID_PROOF_TYPES)[number];
 
-export const GUARDIAN_RELATIONS = ['father', 'mother', 'guardian', 'sibling', 'spouse', 'other'] as const;
+export const GUARDIAN_RELATIONS = ['father', 'mother', 'guardian', 'sibling', 'spouse', 'other', 'local_guardian'] as const;
 export type GuardianRelation = (typeof GUARDIAN_RELATIONS)[number];
 
 export const DEVICE_PLATFORMS = ['android', 'ios', 'web'] as const;

@@ -1,14 +1,16 @@
 import { z } from 'zod';
 import {
   HOSTEL_CATEGORIES,
+  HOSTEL_PHOTO_CATEGORIES,
   HOSTEL_STATUSES,
   LATE_FEE_MODES,
   MANUAL_BED_STATUSES,
   ROOM_STATUSES,
   ROOM_TYPES,
+  UNIT_TYPES,
   WASHROOM_TYPES,
 } from '../constants';
-import { addressSchema, objectIdSchema, paiseSchema, phoneSchema } from './common';
+import { addressSchema, contactPhonesSchema, emailSchema, objectIdSchema, paiseSchema, phoneSchema, websiteSchema } from './common';
 
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:mm');
 
@@ -34,15 +36,65 @@ export const hostelCodeSchema = z
   .toUpperCase()
   .regex(/^[A-Z0-9]{2,10}$/, 'Code must be 2-10 letters or numbers');
 
-export const createHostelSchema = z.object({
-  name: z.string().trim().min(2).max(120),
-  code: hostelCodeSchema,
-  category: z.enum(HOSTEL_CATEGORIES),
-  address: addressSchema,
-  contactPhone: phoneSchema.optional(),
-  rules: hostelRulesSchema.prefault({}),
-});
+/** Rooms and beds the owner says the place has. The real rooms and beds are added later, with numbers and rent. */
+export const declaredRoomsSchema = z
+  .number({ message: 'Enter the number of rooms' })
+  .int('Enter a whole number')
+  .min(1, 'At least 1 room')
+  .max(5000, 'That is too many rooms');
+export const declaredBedsSchema = z
+  .number({ message: 'Enter the total number of beds' })
+  .int('Enter a whole number')
+  .min(1, 'At least 1 bed')
+  .max(20000, 'That is too many beds');
+
+const capacityMakesSense = (v: { totalRooms?: number | undefined; totalBeds?: number | undefined }) =>
+  v.totalRooms === undefined || v.totalBeds === undefined || v.totalBeds >= v.totalRooms;
+const capacityMessage = { message: 'Total beds cannot be fewer than rooms', path: ['totalBeds'] };
+
+export const createHostelSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    /** Left out: made from the name, e.g. "Sunrise Boys Hostel" -> "SUN". */
+    code: hostelCodeSchema.optional(),
+    unitType: z.enum(UNIT_TYPES).default('hostel'),
+    category: z.enum(HOSTEL_CATEGORIES),
+    /** Can be added later. */
+    address: addressSchema.optional(),
+    contactPhone: phoneSchema.optional(),
+    /** Up to three numbers; the first is the main one. */
+    contactPhones: contactPhonesSchema.optional(),
+    email: emailSchema.optional(),
+    website: websiteSchema.optional(),
+    totalRooms: declaredRoomsSchema.optional(),
+    totalBeds: declaredBedsSchema.optional(),
+    rules: hostelRulesSchema.prefault({}),
+  })
+  .refine(capacityMakesSense, capacityMessage);
 export type CreateHostelInput = z.infer<typeof createHostelSchema>;
+
+/** The hostel an owner adds while signing up. The short code is made from the name. */
+export const signupHostelSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Hostel name is too short').max(120),
+    unitType: z.enum(UNIT_TYPES, { message: 'Choose Hostel, PG or Other' }),
+    category: z.enum(HOSTEL_CATEGORIES, { message: 'Choose Boys, Girls or Co-ed' }),
+    /** Can be added later. */
+    address: addressSchema.optional(),
+    contactPhone: phoneSchema.optional(),
+    /** Up to three numbers; the first is the main one. */
+    contactPhones: contactPhonesSchema.optional(),
+    email: emailSchema.optional(),
+    website: websiteSchema.optional(),
+    totalRooms: declaredRoomsSchema,
+    totalBeds: declaredBedsSchema,
+  })
+  .refine(capacityMakesSense, capacityMessage);
+export type SignupHostelInput = z.infer<typeof signupHostelSchema>;
+
+export const photoUploadQuerySchema = z.object({
+  category: z.enum(HOSTEL_PHOTO_CATEGORIES, { message: 'Say which part of the hostel the photo shows' }),
+});
 
 /** Same fields as the rules above but without defaults, so a partial update never resets anything. */
 export const updateHostelRulesSchema = z.object({
@@ -61,9 +113,15 @@ export const updateHostelRulesSchema = z.object({
 
 export const updateHostelSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
+  unitType: z.enum(UNIT_TYPES).optional(),
   category: z.enum(HOSTEL_CATEGORIES).optional(),
+  totalRooms: declaredRoomsSchema.optional(),
+  totalBeds: declaredBedsSchema.optional(),
   address: addressSchema.optional(),
   contactPhone: phoneSchema.optional(),
+  contactPhones: contactPhonesSchema.optional(),
+  email: emailSchema.optional(),
+  website: websiteSchema.optional(),
   rules: updateHostelRulesSchema.optional(),
   status: z.enum(HOSTEL_STATUSES).optional(),
 });

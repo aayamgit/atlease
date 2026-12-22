@@ -13,7 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
 export const queryKeys = {
-  dashboard: ['dashboard'] as const,
+  dashboard: (hostelId: string | null = null) => ['dashboard', hostelId] as const,
   hostels: ['hostels'] as const,
   hostel: (hostelId: string) => ['hostel', hostelId] as const,
   floors: (hostelId: string) => ['floors', hostelId] as const,
@@ -23,11 +23,16 @@ export const queryKeys = {
   myHome: ['my-home'] as const,
 };
 
-export const useDashboard = () =>
-  useQuery({ queryKey: queryKeys.dashboard, queryFn: () => api.get<DashboardSummaryDTO>('/v1/dashboard/summary') });
+/** Whole business, or one hostel when `hostelId` is given. */
+export const useDashboard = (hostelId: string | null = null) =>
+  useQuery({
+    queryKey: queryKeys.dashboard(hostelId),
+    queryFn: () =>
+      api.get<DashboardSummaryDTO>(`/v1/dashboard/summary${hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : ''}`),
+  });
 
-export const useHostels = () =>
-  useQuery({ queryKey: queryKeys.hostels, queryFn: () => api.get<HostelSummaryDTO[]>('/v1/hostels') });
+export const useHostels = (enabled = true) =>
+  useQuery({ queryKey: queryKeys.hostels, queryFn: () => api.get<HostelSummaryDTO[]>('/v1/hostels'), enabled });
 
 export const useHostel = (hostelId: string) =>
   useQuery({ queryKey: queryKeys.hostel(hostelId), queryFn: () => api.get<HostelSummaryDTO>(`/v1/hostels/${hostelId}`) });

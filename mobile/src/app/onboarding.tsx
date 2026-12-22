@@ -37,7 +37,7 @@ export default function OnboardingScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen>
+      <Screen title="Set up your business" back={false}>
         <AppText variant="title" style={styles.title}>
           Set up your hostel business
         </AppText>

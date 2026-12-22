@@ -26,7 +26,7 @@ export default function ChooseRoleScreen() {
   };
 
   return (
-    <Screen>
+    <Screen title="Continue as" back={false}>
       <AppText variant="title" style={{ marginTop: 32 }}>
         Continue as
       </AppText>

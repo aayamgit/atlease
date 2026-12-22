@@ -15,7 +15,7 @@ import { withTransaction } from '../../lib/db';
 import { badRequest, conflict, notFound } from '../../lib/errors';
 import { idOf } from '../../lib/ids';
 import { Bed, Floor, Room, type HostelDoc } from '../../models/property';
-import { Student } from '../../models/residents';
+import { BedAllocation, Student } from '../../models/residents';
 import {
   compareBedCodes,
   emptyBedCounts,
@@ -182,14 +182,33 @@ export async function updateRoom(hostel: HostelDoc, roomId: string, input: Updat
   return dto;
 }
 
+/**
+ * Adds a bed with the first free letter. If that letter belonged to a bed that was removed (bed B
+ * removed, then a bed added again), the same bed comes back instead of a new one, so it keeps its
+ * letter and its history stays with it.
+ */
 export async function addBed(hostel: HostelDoc, roomId: string) {
   const room = await Room.findOne({ _id: roomId, hostelId: hostel._id }).lean();
   if (!room) throw notFound('Room');
-  // Include removed beds so a code is never reused: history refers to beds by code.
-  const codes = new Set((await Bed.find({ roomId: room._id }).select('code').lean()).map((b) => b.code));
+  const beds = await Bed.find({ roomId: room._id }).select('code deletedAt').lean();
+  const inUse = new Set(beds.filter((b) => !b.deletedAt).map((b) => b.code));
   let index = 0;
-  while (codes.has(bedCodeForIndex(index))) index++;
+  while (inUse.has(bedCodeForIndex(index))) index++;
   const code = bedCodeForIndex(index);
+
+  const removed = beds.find((b) => b.code === code && b.deletedAt);
+  if (removed) {
+    const restored = await Bed.findOneAndUpdate(
+      { _id: removed._id, deletedAt: { $ne: null } },
+      {
+        $set: { deletedAt: null, status: 'available', currentStudentId: null, currentStayId: null, heldForInviteId: null },
+        $unset: { note: 1, rentOverride: 1 },
+      },
+      { returnDocument: 'after' },
+    ).lean();
+    if (restored) return toBedDTO(restored);
+  }
+
   const bed = await Bed.create({
     organizationId: room.organizationId,
     hostelId: hostel._id,
@@ -223,6 +242,29 @@ export async function updateBed(hostel: HostelDoc, bedId: string, input: UpdateB
     throw notFound('Bed');
   }
   return toBedDTO(bed);
+}
+
+/**
+ * Deletes a room and its beds. Refused while anyone holds one of its beds, and for rooms that
+ * ever had a tenant: past stays point at those beds, so such rooms are kept (block the beds instead).
+ */
+export async function removeRoom(hostel: HostelDoc, roomId: string): Promise<{ number: string }> {
+  const room = await Room.findOne({ _id: roomId, hostelId: hostel._id }).lean();
+  if (!room) throw notFound('Room');
+  if (await Bed.exists({ roomId: room._id, deletedAt: null, status: { $nin: MANUAL_STATUSES } })) {
+    throw conflict(`Room ${room.number} has tenants. Move them or check them out first.`, 'ROOM_IN_USE');
+  }
+  if (await BedAllocation.exists({ roomId: room._id })) {
+    throw conflict(
+      `Room ${room.number} has had tenants, so it is kept for their records. Set its beds to Blocked instead.`,
+      'ROOM_HAS_HISTORY',
+    );
+  }
+  await withTransaction(async (session) => {
+    await Bed.deleteMany({ roomId: room._id }, { session });
+    await Room.deleteOne({ _id: room._id }, { session });
+  });
+  return { number: room.number };
 }
 
 export async function removeBed(hostel: HostelDoc, bedId: string): Promise<void> {

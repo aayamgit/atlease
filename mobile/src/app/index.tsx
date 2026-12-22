@@ -6,6 +6,11 @@ import { useAuth } from '@/providers/auth-provider';
 export default function Index() {
   const { state, session, membership } = useAuth();
   if (state.status !== 'signedIn' || !session) return <Redirect href="/login" />;
-  if (!membership) return <Redirect href={session.memberships.length > 0 ? '/choose-role' : '/onboarding'} />;
+  if (!membership) {
+    if (session.memberships.length > 0) return <Redirect href="/choose-role" />;
+    // Signed up as a warden, student or guardian: wait for a hostel to add them.
+    const waitsForHostel = session.user.signupAs !== null && session.user.signupAs !== 'owner';
+    return <Redirect href={waitsForHostel ? '/waiting' : '/onboarding'} />;
+  }
   return <Redirect href={homeForRole(membership.role) ?? '/choose-role'} />;
 }

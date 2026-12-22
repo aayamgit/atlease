@@ -18,6 +18,9 @@ import type {
   GuardianRelation,
   HostelAccess,
   HostelCategory,
+  HostelPhotoCategory,
+  InstitutionType,
+  InviteStatus,
   HostelStatus,
   IdProofType,
   LateFeeMode,
@@ -26,8 +29,11 @@ import type {
   Role,
   RoomStatus,
   RoomType,
+  SignupAccountType,
   StayStatus,
+  StudentDocumentKind,
   StudentStatus,
+  UnitType,
   WashroomType,
 } from './constants';
 import type { Permission } from './permissions';
@@ -55,6 +61,8 @@ export interface UserDTO {
   phone: string;
   name: string | null;
   email: string | null;
+  /** Who they said they are at sign up; null for people added by a hostel. */
+  signupAs: SignupAccountType | null;
 }
 
 export interface MembershipDTO {
@@ -109,6 +117,7 @@ export interface OtpRequestResponseDTO {
 export interface AddressDTO {
   line1: string;
   line2: string | null;
+  district: string | null;
   city: string;
   state: string;
   pincode: string;
@@ -138,12 +147,29 @@ export interface HostelDTO {
   organizationId: string;
   name: string;
   code: string;
+  unitType: UnitType;
   category: HostelCategory;
   status: HostelStatus;
-  address: AddressDTO;
+  /** Null until the owner adds it. */
+  address: AddressDTO | null;
+  /** Main contact number: the first of `contactPhones`. */
   contactPhone: string | null;
+  contactPhones: string[];
+  email: string | null;
+  website: string | null;
+  /** What the owner said the place has; the real rooms and beds are counted separately. */
+  totalRooms: number | null;
+  totalBeds: number | null;
+  photos: HostelPhotoDTO[];
   rules: HostelRulesDTO;
   createdAt: string;
+}
+
+export interface HostelPhotoDTO {
+  id: string;
+  category: HostelPhotoCategory;
+  /** API path that streams the photo, e.g. "/v1/hostels/<id>/photos/<photoId>". Needs the access token. */
+  path: string;
 }
 
 export interface HostelSummaryDTO extends HostelDTO {
@@ -278,6 +304,10 @@ export interface CollectionsSummaryDTO {
   collectedByMode: Partial<Record<PaymentMode, number>>;
   /** All unpaid balances, any month. */
   pending: number;
+  /** Unpaid balances due by the end of `month`, older months included (later months' bills left out). */
+  pendingTillThisMonth: number;
+  /** Students who owe on those bills. */
+  pendingTillThisMonthStudents: number;
   overdueAmount: number;
   overdueStudents: number;
   /** Caution money currently held (collected minus refunds and deductions). */
@@ -393,7 +423,16 @@ export interface StudentDetailDTO extends StudentListItemDTO {
   permanentAddress: AddressDTO | null;
   /** Only the last 4 digits are ever returned. */
   idProof: { type: IdProofType; last4: string } | null;
-  institution: { name: string; course: string | null; year: string | null; studentId: string | null } | null;
+  institution: {
+    type: InstitutionType | null;
+    name: string;
+    course: string | null;
+    year: string | null;
+    studentId: string | null;
+    address: string | null;
+    contactPhone: string | null;
+  } | null;
+  documents: StudentDocumentDTO[];
   guardians: GuardianDTO[];
   foodPreference: FoodPreference | null;
   medicalNotes: string | null;
@@ -405,7 +444,7 @@ export interface StudentDetailDTO extends StudentListItemDTO {
 
 export interface StudentHomeDTO {
   student: { id: string; name: string; status: StudentStatus };
-  hostel: { id: string; name: string; address: AddressDTO; contactPhone: string | null } | null;
+  hostel: { id: string; name: string; address: AddressDTO | null; contactPhone: string | null } | null;
   bed: { label: string; roomNumber: string; floorName: string; roomType: RoomType } | null;
   stay: StayDTO | null;
 }
@@ -448,4 +487,50 @@ export interface PlatformOrgDetailDTO extends PlatformOrgListItemDTO {
     beds: number;
     occupied: number;
   }>;
+}
+
+export interface StudentDocumentDTO {
+  id: string;
+  kind: StudentDocumentKind;
+  contentType: string;
+  /** API path that streams the file; needs the access token. */
+  path: string;
+}
+
+/* --------------------------------- invites -------------------------------- */
+
+/** An admission link as the owner sees it. */
+export interface InviteDTO {
+  id: string;
+  hostelId: string;
+  name: string;
+  phone: string;
+  bed: { id: string; label: string };
+  admissionDate: string;
+  monthlyRent: number | null;
+  status: InviteStatus;
+  expiresAt: string;
+  createdAt: string;
+  studentId: string | null;
+}
+
+/** Returned once, when the link is made. The owner shares it (SMS, WhatsApp, ...) from their phone. */
+export interface CreatedInviteDTO extends InviteDTO {
+  link: string;
+  /** A ready message with the link, for sharing. */
+  message: string;
+}
+
+/** What the tenant's form page shows. Nothing private about the business. */
+export interface PublicInviteDTO {
+  status: InviteStatus;
+  name: string;
+  /** e.g. "98•••••210" */
+  phoneMasked: string;
+  hostel: { name: string; category: HostelCategory; city: string | null };
+  bedLabel: string;
+  admissionDate: string;
+  expiresAt: string;
+  /** Which papers the tenant has uploaded so far. */
+  documents: StudentDocumentKind[];
 }

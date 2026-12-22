@@ -10,6 +10,7 @@ import { parse } from '../../lib/validate';
 import { authenticate, requireMembership } from '../../middleware/auth';
 import { Membership, Organization, Session, User } from '../../models/identity';
 import { listMembershipDTOs, reissueAccessToken } from '../auth/auth.service';
+import { createOwnedBusiness } from './organization.service';
 
 export const organizationRouter = Router();
 organizationRouter.use(authenticate);
@@ -29,21 +30,12 @@ organizationRouter.post('/onboarding', async (req, res) => {
   let created;
   try {
     created = await withTransaction(async (session) => {
-      const org = await new Organization({
-        name: input.name,
-        ownerUserId: auth.userId,
-        status: 'trial',
-        plan: 'trial',
-        trialEndsAt: new Date(Date.now() + env.TRIAL_DAYS * 86_400_000),
-        email: input.email,
-        city: input.city,
-      }).save({ session });
-      const membership = await new Membership({
+      const { org, membership } = await createOwnedBusiness(session, {
         userId: auth.userId,
-        organizationId: org._id,
-        role: 'owner',
-        hostelAccess: 'all',
-      }).save({ session });
+        name: input.name,
+        city: input.city,
+        email: input.email,
+      });
       await User.updateOne(
         { _id: auth.userId },
         { $set: { name: input.ownerName, lastMembershipId: membership._id, ...(input.email ? { email: input.email } : {}) } },

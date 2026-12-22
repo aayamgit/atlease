@@ -6,7 +6,9 @@ import {
   type PasswordLoginInput,
   type ResetPasswordInput,
   type RefreshResponseDTO,
+  type RegisterInput,
   type SessionInfoDTO,
+  type SignupAccountType,
   type SwitchMembershipResponseDTO,
   type UserDTO,
 } from '@atlease/shared';
@@ -14,11 +16,15 @@ import type { Types } from 'mongoose';
 import { env } from '../../config/env';
 import type { AuthContext } from '../../lib/auth-context';
 import { randomToken, safeEqual, sha256 } from '../../lib/crypto';
-import { AppError, forbidden, notFound, tooManyRequests, unauthorized } from '../../lib/errors';
+import { withTransaction } from '../../lib/db';
+import { AppError, conflict, forbidden, notFound, tooManyRequests, unauthorized } from '../../lib/errors';
 import { hashPassword, verifyPassword } from '../../lib/password';
 import { idOf, isDuplicateKeyError, isObjectIdString } from '../../lib/ids';
 import { signAccessToken } from '../../lib/jwt';
-import { DeviceToken, Membership, Organization, Session, User, type SessionDoc, type UserDoc } from '../../models/identity';
+import { AuditLog, DeviceToken, Membership, Organization, Session, User, type SessionDoc, type UserDoc } from '../../models/identity';
+import { Hostel } from '../../models/property';
+import { freeHostelCode } from '../hostels/hostel-code';
+import { createOwnedBusiness } from '../organization/organization.service';
 import { verifyOtp } from './otp.service';
 
 /** A parallel request may still present the previous refresh token for this long after rotation. */
@@ -36,8 +42,15 @@ export function toUserDTO(user: {
   phone: string;
   name?: string | null | undefined;
   email?: string | null | undefined;
+  signupAs?: SignupAccountType | null | undefined;
 }): UserDTO {
-  return { id: idOf(user._id), phone: user.phone, name: user.name ?? null, email: user.email ?? null };
+  return {
+    id: idOf(user._id),
+    phone: user.phone,
+    name: user.name ?? null,
+    email: user.email ?? null,
+    signupAs: user.signupAs ?? null,
+  };
 }
 
 export async function listMembershipDTOs(userId: Types.ObjectId | string): Promise<MembershipDTO[]> {
@@ -184,6 +197,97 @@ export async function resetPasswordWithOtp(input: ResetPasswordInput, meta: Requ
   );
   await Session.updateMany({ userId: user._id, revokedAt: null }, { $set: { revokedAt: new Date(), revokeReason: 'password_reset' } });
   return issueLogin(user, input.device, meta, isNew);
+}
+
+/**
+ * Sign up. The OTP proves the number; then the person gets a password and, for a hostel owner,
+ * a business on a free trial with their first hostel in it. Everything is saved together or not
+ * at all. Students, wardens and guardians get an account only: a hostel still has to add them.
+ */
+export async function registerWithOtp(input: RegisterInput, meta: RequestMeta): Promise<LoginResponseDTO> {
+  await verifyOtp(input.phone, input.code);
+
+  const existing = await User.findOne({ phone: input.phone }).select('+passwordHash').lean();
+  if (existing?.passwordHash) {
+    throw conflict('This number already has an account. Log in, or use Forgot password.', 'ACCOUNT_EXISTS');
+  }
+  const { user, isNew } = await findOrCreateUser(input.phone);
+  if (input.accountType === 'owner' && (await Membership.exists({ userId: user._id, role: 'owner' }))) {
+    throw conflict('You already own a hostel business on Atlease. Please log in.', 'ALREADY_OWNER');
+  }
+
+  const passwordHash = await hashPassword(input.password);
+  const hostelCode = input.hostel ? await freeHostelCode(input.hostel.name) : null;
+  let created: { orgId: Types.ObjectId; hostelId: Types.ObjectId } | null = null;
+  try {
+    created = await withTransaction(async (session) => {
+      let result: { orgId: Types.ObjectId; hostelId: Types.ObjectId; membershipId: Types.ObjectId } | null = null;
+      if (input.accountType === 'owner' && input.hostel) {
+        const h = input.hostel;
+        // The owner's own number is the hostel's number unless they gave others.
+        const phones = h.contactPhones?.length ? h.contactPhones : [h.contactPhone ?? input.phone];
+        const { org, membership } = await createOwnedBusiness(session, {
+          userId: user._id,
+          name: h.name,
+          city: h.address?.city,
+        });
+        const [hostel] = await Hostel.create(
+          [
+            {
+              organizationId: org._id,
+              name: h.name,
+              code: hostelCode ?? (await freeHostelCode(h.name)),
+              unitType: h.unitType,
+              category: h.category,
+              address: h.address,
+              contactPhones: phones,
+              contactPhone: phones[0],
+              email: h.email,
+              website: h.website,
+              totalRooms: h.totalRooms,
+              totalBeds: h.totalBeds,
+            },
+          ],
+          { session },
+        );
+        if (!hostel) throw new Error('Hostel was not created');
+        result = { orgId: org._id, hostelId: hostel._id, membershipId: membership._id };
+      }
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            name: input.name,
+            signupAs: input.accountType,
+            passwordHash,
+            passwordSetAt: new Date(),
+            failedLoginAttempts: 0,
+            ...(result ? { lastMembershipId: result.membershipId } : {}),
+          },
+          $unset: { lockedUntil: 1 },
+        },
+        { session },
+      );
+      return result;
+    });
+  } catch (err) {
+    if (isDuplicateKeyError(err)) throw conflict('You already own a hostel business on Atlease. Please log in.', 'ALREADY_OWNER');
+    throw err;
+  }
+
+  if (created) {
+    // Best effort, like every audit entry: a failed write never fails the sign up.
+    await AuditLog.insertMany(
+      [
+        { organizationId: created.orgId, actorUserId: user._id, action: 'organization.create', entityType: 'Organization', entityId: created.orgId, ip: meta.ip },
+        { organizationId: created.orgId, actorUserId: user._id, action: 'hostel.create', entityType: 'Hostel', entityId: created.hostelId, ip: meta.ip, meta: { source: 'signup' } },
+      ],
+    ).catch(() => undefined);
+  }
+
+  const fresh = await User.findById(user._id);
+  if (!fresh) throw notFound('User');
+  return issueLogin(fresh, input.device, meta, isNew);
 }
 
 function splitRefreshToken(token: string): { sessionId: string; secret: string } {

@@ -1,16 +1,20 @@
 import type { BedStatus, StudentStatus } from '@atlease/shared';
 
 export const Colors = {
+  /** atLease brand: navy on a soft blue-white page, matching the home screen. */
   light: {
-    text: '#0F172A',
-    textSecondary: '#64748B',
-    background: '#F4F6F8',
+    text: '#16194A',
+    textSecondary: '#6A6E8A',
+    background: '#EEF1F9',
     surface: '#FFFFFF',
-    surfaceMuted: '#EEF2F5',
-    border: '#E2E8F0',
-    primary: '#0F766E',
+    surfaceMuted: '#F2F4F9',
+    border: '#E0E4EF',
+    primary: '#1F2266',
     onPrimary: '#FFFFFF',
-    primarySoft: '#D5F2EC',
+    primarySoft: '#DFE6FC',
+    /** Brand yellow for "+ Add" buttons, as on the home screen. */
+    accent: '#FCD34D',
+    onAccent: '#1F2266',
     danger: '#DC2626',
     dangerSoft: '#FDE4E4',
     warning: '#B45309',
@@ -32,6 +36,8 @@ export const Colors = {
     primary: '#2DD4BF',
     onPrimary: '#042F2E',
     primarySoft: '#123B39',
+    accent: '#FCD34D',
+    onAccent: '#1F2266',
     danger: '#F87171',
     dangerSoft: '#3F1515',
     warning: '#FBBF24',
@@ -45,7 +51,19 @@ export const Colors = {
   },
 } as const;
 
-export type ThemeColors = { [K in keyof (typeof Colors)['light']]: string };
+/** atLease brand colours, for screens that keep the brand's light look in both themes (login). */
+export const Brand = {
+  navy: '#1F2266',
+  gold: '#F2B200',
+  background: '#FFFFFF',
+  text: '#1B1F45',
+  textSecondary: '#6B6F82',
+  placeholder: '#8A8EA0',
+  icon: '#3A3F5C',
+  border: '#C9CCDA',
+} as const;
+
+export type ThemeColors ={ [K in keyof (typeof Colors)['light']]: string };
 
 export type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 

@@ -43,8 +43,7 @@ export default function StudentPaymentsScreen() {
 
   const open = acc.invoices.filter((i) => i.status === 'open');
   return (
-    <Screen refreshing={account.isRefetching} onRefresh={() => void account.refetch()}>
-      <AppText variant="title">Payments</AppText>
+    <Screen title="Payments" refreshing={account.isRefetching} onRefresh={() => void account.refetch()}>
       <Card>
         <AppText variant="caption" color="textSecondary">
           To pay now

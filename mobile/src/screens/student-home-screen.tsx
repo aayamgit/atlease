@@ -7,7 +7,7 @@ export default function StudentHomeScreen() {
   const { data, isLoading, error, refetch, isRefetching } = useMyHome();
 
   return (
-    <Screen refreshing={isRefetching} onRefresh={() => void refetch()}>
+    <Screen title="Home" refreshing={isRefetching} onRefresh={() => void refetch()}>
       {isLoading ? (
         <LoadingState />
       ) : error || !data ? (
@@ -41,7 +41,7 @@ export default function StudentHomeScreen() {
             <Card>
               <AppText variant="subheading">{data.hostel.name}</AppText>
               <AppText color="textSecondary">
-                {data.hostel.address.line1}, {data.hostel.address.city}
+                {data.hostel.address ? `${data.hostel.address.line1}, ${data.hostel.address.city}` : ''}
               </AppText>
               {data.hostel.contactPhone ? (
                 <Button

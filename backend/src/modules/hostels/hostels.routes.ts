@@ -8,22 +8,33 @@ import {
   updateFloorSchema,
   updateHostelSchema,
   updateRoomSchema,
+  HOSTEL_PHOTO_CATEGORY_LABELS,
+  MAX_HOSTEL_PHOTOS,
+  MAX_PHOTO_BYTES,
+  MAX_PHOTOS_BY_CATEGORY,
+  PHOTO_CONTENT_TYPES,
+  photoUploadQuerySchema,
 } from '@atlease/shared';
-import { Router } from 'express';
+import express, { Router } from 'express';
+import { Types } from 'mongoose';
 import { audit } from '../../lib/audit';
-import { getMembership } from '../../lib/auth-context';
-import { conflict, notFound } from '../../lib/errors';
-import { idParam, isDuplicateKeyError } from '../../lib/ids';
+import { getAuth, getMembership } from '../../lib/auth-context';
+import { AppError, badRequest, conflict, notFound } from '../../lib/errors';
+import { idOf, idParam, isDuplicateKeyError } from '../../lib/ids';
+import { sniffImageType, storage, storageKey } from '../../lib/storage';
+import { freeHostelCode } from './hostel-code';
 import { parse } from '../../lib/validate';
 import { requirePermission } from '../../middleware/auth';
 import { getHostel, loadHostel } from '../../middleware/hostel-scope';
 import { Floor, Hostel, Room } from '../../models/property';
 import { admissionsRouter } from '../students/students.routes';
+import { hostelInvitesRouter } from '../invites/invites.routes';
 import { toFloorDTO, toHostelDTO } from './hostels.dto';
 import {
   addBed,
   createRooms,
   removeBed,
+  removeRoom,
   roomCountsBy,
   roomsWithBeds,
   summarizeHostels,
@@ -44,12 +55,20 @@ hostelsRouter.get('/', requirePermission('hostel.read'), async (req, res) => {
 hostelsRouter.post('/', requirePermission('hostel.create'), async (req, res) => {
   const input = parse(createHostelSchema, req.body);
   const m = getMembership(req);
+  const code = input.code ?? (await freeHostelCode(input.name));
+  const phones = input.contactPhones ?? (input.contactPhone ? [input.contactPhone] : undefined);
   try {
-    const hostel = await Hostel.create({ ...input, organizationId: m.organizationId });
+    const hostel = await Hostel.create({
+      ...input,
+      code,
+      contactPhones: phones,
+      contactPhone: phones?.[0],
+      organizationId: m.organizationId,
+    });
     await audit(req, { action: 'hostel.create', entityType: 'Hostel', entityId: hostel._id, meta: { code: hostel.code } });
     res.status(201).json({ data: toHostelDTO(hostel) });
   } catch (err) {
-    if (isDuplicateKeyError(err)) throw conflict(`Hostel code ${input.code} is already used`, 'HOSTEL_CODE_TAKEN');
+    if (isDuplicateKeyError(err)) throw conflict(`Hostel code ${code} is already used`, 'HOSTEL_CODE_TAKEN');
     throw err;
   }
 });
@@ -59,6 +78,7 @@ hostelsRouter.post('/', requirePermission('hostel.create'), async (req, res) => 
 const hostelRouter = Router({ mergeParams: true });
 hostelRouter.use(loadHostel);
 hostelRouter.use('/admissions', admissionsRouter);
+hostelRouter.use('/invites', hostelInvitesRouter);
 hostelsRouter.use('/:hostelId', hostelRouter);
 
 hostelRouter.get('/', requirePermission('hostel.read'), async (_req, res) => {
@@ -69,8 +89,15 @@ hostelRouter.get('/', requirePermission('hostel.read'), async (_req, res) => {
 hostelRouter.patch('/', requirePermission('hostel.manage'), async (req, res) => {
   const input = parse(updateHostelSchema, req.body);
   const hostel = getHostel(res);
-  const { rules, ...rest } = input;
+  const { rules, contactPhones, contactPhone, ...rest } = input;
   hostel.set(rest);
+  // contactPhone is always the first of contactPhones.
+  if (contactPhones) {
+    hostel.set({ contactPhones, contactPhone: contactPhones[0] });
+  } else if (contactPhone) {
+    const others = (hostel.contactPhones ?? []).slice(1).filter((p) => p !== contactPhone);
+    hostel.set({ contactPhones: [contactPhone, ...others], contactPhone });
+  }
   // Set nested rule fields one path at a time so fields left out keep their values.
   const { lateFee, ...otherRules } = rules ?? {};
   for (const [key, value] of Object.entries(otherRules)) {
@@ -82,6 +109,92 @@ hostelRouter.patch('/', requirePermission('hostel.manage'), async (req, res) => 
   await hostel.save();
   await audit(req, { action: 'hostel.update', entityType: 'Hostel', entityId: hostel._id, meta: { fields: Object.keys(input) } });
   res.json({ data: toHostelDTO(hostel) });
+});
+
+/* --------------------------------- photos --------------------------------- */
+
+/**
+ * Upload one photo: the request body is the image itself (JPEG, PNG or WebP, up to 5 MB),
+ * with its Content-Type header, and `?category=exterior|rooms|mess|office`. Returns the updated hostel.
+ */
+hostelRouter.post(
+  '/photos',
+  requirePermission('hostel.manage'),
+  express.raw({ type: [...PHOTO_CONTENT_TYPES], limit: MAX_PHOTO_BYTES }),
+  async (req, res) => {
+    const hostel = getHostel(res);
+    if (!storage.isConfigured()) throw new AppError(503, 'STORAGE_NOT_CONFIGURED', 'Photo upload is not set up on this server yet.');
+    const { category } = parse(photoUploadQuerySchema, req.query);
+    const body: unknown = req.body;
+    if (!Buffer.isBuffer(body) || body.length === 0) {
+      throw badRequest('Send a JPEG, PNG or WebP image of up to 5 MB', 'INVALID_PHOTO');
+    }
+    const contentType = sniffImageType(body);
+    if (!contentType) throw badRequest('This file is not a JPEG, PNG or WebP image', 'INVALID_PHOTO');
+    const tooMany = () =>
+      conflict(
+        `Add up to ${MAX_PHOTOS_BY_CATEGORY[category]} ${HOSTEL_PHOTO_CATEGORY_LABELS[category].toLowerCase()} photos`,
+        'TOO_MANY_PHOTOS',
+      );
+    if (hostel.photos.filter((p) => p.category === category).length >= MAX_PHOTOS_BY_CATEGORY[category]) throw tooMany();
+
+    const photoId = new Types.ObjectId();
+    const ext = contentType === 'image/jpeg' ? 'jpg' : contentType.slice('image/'.length);
+    const key = storageKey(`hostels/${idOf(hostel._id)}/${category}-${idOf(photoId)}.${ext}`);
+    await storage.put(key, body, contentType);
+
+    // Add with a guard on the counts, so parallel uploads cannot pass the limits.
+    const updated = await Hostel.findOneAndUpdate(
+      {
+        _id: hostel._id,
+        [`photos.${MAX_HOSTEL_PHOTOS - 1}`]: { $exists: false },
+        $expr: {
+          $lt: [
+            { $size: { $filter: { input: { $ifNull: ['$photos', []] }, cond: { $eq: ['$$this.category', category] } } } },
+            MAX_PHOTOS_BY_CATEGORY[category],
+          ],
+        },
+      },
+      { $push: { photos: { _id: photoId, key, category, contentType, size: body.length, uploadedBy: getAuth(req).userId } } },
+      { returnDocument: 'after' },
+    );
+    if (!updated) {
+      await storage.delete(key);
+      throw tooMany();
+    }
+    await audit(req, { action: 'hostel.photo.add', entityType: 'Hostel', entityId: hostel._id, meta: { photoId: idOf(photoId), category } });
+    res.status(201).json({ data: toHostelDTO(updated) });
+  },
+);
+
+/** Streams a photo. The bucket is private, so photos are only seen by people with hostel access. */
+hostelRouter.get('/photos/:photoId', requirePermission('hostel.read'), async (req, res) => {
+  const hostel = getHostel(res);
+  const photoId = idParam(req.params.photoId, 'Photo');
+  const photo = hostel.photos.find((p) => idOf(p._id) === photoId);
+  if (!photo) throw notFound('Photo');
+  const object = await storage.get(photo.key);
+  res.setHeader('Content-Type', photo.contentType);
+  if (object.size !== undefined) res.setHeader('Content-Length', String(object.size));
+  // A photo never changes under the same id, so the app may keep it.
+  res.setHeader('Cache-Control', 'private, max-age=604800, immutable');
+  object.body.on('error', () => res.destroy());
+  object.body.pipe(res);
+});
+
+hostelRouter.delete('/photos/:photoId', requirePermission('hostel.manage'), async (req, res) => {
+  const hostel = getHostel(res);
+  const photoId = idParam(req.params.photoId, 'Photo');
+  const photo = hostel.photos.find((p) => idOf(p._id) === photoId);
+  if (!photo) throw notFound('Photo');
+  const updated = await Hostel.findOneAndUpdate(
+    { _id: hostel._id },
+    { $pull: { photos: { _id: photo._id } } },
+    { returnDocument: 'after' },
+  );
+  await storage.delete(photo.key);
+  await audit(req, { action: 'hostel.photo.remove', entityType: 'Hostel', entityId: hostel._id, meta: { photoId } });
+  res.json({ data: toHostelDTO(updated ?? hostel) });
 });
 
 /* --------------------------------- floors --------------------------------- */
@@ -165,6 +278,13 @@ hostelRouter.patch('/rooms/:roomId', requirePermission('room.manage'), async (re
   const input = parse(updateRoomSchema, req.body);
   const room = await updateRoom(getHostel(res), idParam(req.params.roomId, 'Room'), input);
   res.json({ data: room });
+});
+
+hostelRouter.delete('/rooms/:roomId', requirePermission('room.manage'), async (req, res) => {
+  const roomId = idParam(req.params.roomId, 'Room');
+  const { number } = await removeRoom(getHostel(res), roomId);
+  await audit(req, { action: 'room.delete', entityType: 'Room', entityId: roomId, meta: { number } });
+  res.status(204).end();
 });
 
 hostelRouter.post('/rooms/:roomId/beds', requirePermission('room.manage'), async (req, res) => {

@@ -1,0 +1,79 @@
+import { createInviteSchema, DOCUMENT_CONTENT_TYPES, documentKindQuerySchema, MAX_PHOTO_BYTES, submitInviteSchema } from '@atlease/shared';
+import express, { Router } from 'express';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import { env } from '../../config/env';
+import { audit } from '../../lib/audit';
+import { getAuth, getMembership } from '../../lib/auth-context';
+import { idParam } from '../../lib/ids';
+import { parse } from '../../lib/validate';
+import { requirePermission } from '../../middleware/auth';
+import { getHostel } from '../../middleware/hostel-scope';
+import {
+  cancelInvite,
+  createInvite,
+  getPublicInvite,
+  listInvites,
+  sendInviteOtp,
+  submitInvite,
+  uploadInviteDocument,
+} from './invites.service';
+
+/** Mounted at /v1/hostels/:hostelId/invites behind loadHostel. */
+export const hostelInvitesRouter = Router({ mergeParams: true });
+
+hostelInvitesRouter.post('/', requirePermission('student.manage'), async (req, res) => {
+  const input = parse(createInviteSchema, req.body);
+  const invite = await createInvite(getMembership(req), getAuth(req).userId, getHostel(res), input);
+  await audit(req, { action: 'invite.create', entityType: 'AdmissionInvite', entityId: invite.id, meta: { bedId: input.bedId } });
+  res.status(201).json({ data: invite });
+});
+
+hostelInvitesRouter.get('/', requirePermission('student.read'), async (_req, res) => {
+  res.json({ data: await listInvites(getHostel(res)) });
+});
+
+hostelInvitesRouter.delete('/:inviteId', requirePermission('student.manage'), async (req, res) => {
+  const inviteId = idParam(req.params.inviteId, 'Admission link');
+  await cancelInvite(getHostel(res), inviteId);
+  await audit(req, { action: 'invite.cancel', entityType: 'AdmissionInvite', entityId: inviteId });
+  res.status(204).end();
+});
+
+/* ------------------- /v1/public/invites/:token (no login) ------------------ */
+
+const limiter = (limit: number, windowMinutes: number) =>
+  rateLimit({
+    windowMs: windowMinutes * 60_000,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => ipKeyGenerator(req.clientIp ?? req.ip ?? 'unknown'),
+    skip: () => env.NODE_ENV === 'test',
+    message: { error: { code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait and try again.' } },
+  });
+
+export const publicInvitesRouter = Router();
+
+publicInvitesRouter.get('/:token', limiter(60, 15), async (req, res) => {
+  res.json({ data: await getPublicInvite(String(req.params.token)) });
+});
+
+publicInvitesRouter.post('/:token/otp', limiter(10, 15), async (req, res) => {
+  res.json({ data: await sendInviteOtp(String(req.params.token), req.clientIp) });
+});
+
+/** One photo or PDF (raw body, up to 5 MB) with `?kind=student_photo|guardian_photo|...`. */
+publicInvitesRouter.post(
+  '/:token/documents',
+  limiter(40, 15),
+  express.raw({ type: [...DOCUMENT_CONTENT_TYPES], limit: MAX_PHOTO_BYTES }),
+  async (req, res) => {
+    const { kind } = parse(documentKindQuerySchema, req.query);
+    res.status(201).json({ data: { documents: await uploadInviteDocument(String(req.params.token), kind, req.body) } });
+  },
+);
+
+publicInvitesRouter.post('/:token/submit', limiter(20, 15), async (req, res) => {
+  const input = parse(submitInviteSchema, req.body);
+  res.status(201).json({ data: await submitInvite(String(req.params.token), input) });
+});

@@ -5,11 +5,13 @@ import type {
   FloorDTO,
   HostelCategory,
   HostelDTO,
+  HostelPhotoCategory,
   HostelStatus,
   LateFeeMode,
   RoomDTO,
   RoomStatus,
   RoomType,
+  UnitType,
   WashroomType,
 } from '@atlease/shared';
 import type { Types } from 'mongoose';
@@ -23,10 +25,17 @@ export interface HostelLike {
   organizationId: Types.ObjectId;
   name: string;
   code: string;
+  unitType?: Maybe<UnitType>;
   category: HostelCategory;
   status: HostelStatus;
-  address: { line1: string; line2?: Maybe<string>; city: string; state: string; pincode: string };
+  address?: Maybe<{ line1: string; line2?: Maybe<string>; district?: Maybe<string>; city: string; state: string; pincode: string }>;
   contactPhone?: Maybe<string>;
+  contactPhones?: Maybe<readonly string[]>;
+  email?: Maybe<string>;
+  website?: Maybe<string>;
+  totalRooms?: Maybe<number>;
+  totalBeds?: Maybe<number>;
+  photos?: Maybe<ReadonlyArray<{ _id: Types.ObjectId; category?: Maybe<HostelPhotoCategory> }>>;
   rules?: Maybe<{
     checkInTime?: Maybe<string>;
     checkOutTime?: Maybe<string>;
@@ -72,21 +81,36 @@ export interface BedLike {
 }
 
 export function toHostelDTO(h: HostelLike): HostelDTO {
+  const id = idOf(h._id);
   return {
-    id: idOf(h._id),
+    id,
     organizationId: idOf(h.organizationId),
     name: h.name,
     code: h.code,
+    unitType: h.unitType ?? 'hostel',
     category: h.category,
+    totalRooms: h.totalRooms ?? null,
+    totalBeds: h.totalBeds ?? null,
+    photos: (h.photos ?? []).map((p) => ({
+      id: idOf(p._id),
+      category: p.category ?? 'exterior',
+      path: `/v1/hostels/${id}/photos/${idOf(p._id)}`,
+    })),
     status: h.status,
-    address: {
-      line1: h.address.line1,
-      line2: h.address.line2 ?? null,
-      city: h.address.city,
-      state: h.address.state,
-      pincode: h.address.pincode,
-    },
-    contactPhone: h.contactPhone ?? null,
+    address: h.address
+      ? {
+          line1: h.address.line1,
+          line2: h.address.line2 ?? null,
+          district: h.address.district ?? null,
+          city: h.address.city,
+          state: h.address.state,
+          pincode: h.address.pincode,
+        }
+      : null,
+    contactPhone: h.contactPhone ?? h.contactPhones?.[0] ?? null,
+    contactPhones: h.contactPhones?.length ? [...h.contactPhones] : h.contactPhone ? [h.contactPhone] : [],
+    email: h.email ?? null,
+    website: h.website ?? null,
     rules: {
       checkInTime: h.rules?.checkInTime ?? null,
       checkOutTime: h.rules?.checkOutTime ?? null,

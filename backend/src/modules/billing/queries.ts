@@ -207,12 +207,16 @@ export async function getCollectionsSummary(
   ]);
 
   const overdue = open.filter((i) => isOverdue(i, i.grace, today));
+  // Everything due by the end of this month, older months included; bills for later months left out.
+  const dueThisMonth = open.filter((i) => i.dueDate <= monthEnd);
   return {
     month,
     billed: billedRows[0]?.total ?? 0,
     collected: collectedRows.reduce((sum, r) => sum + r.total, 0),
     collectedByMode: Object.fromEntries(collectedRows.map((r) => [r._id, r.total])),
     pending: open.reduce((sum, i) => sum + i.balance, 0),
+    pendingTillThisMonth: dueThisMonth.reduce((sum, i) => sum + i.balance, 0),
+    pendingTillThisMonthStudents: new Set(dueThisMonth.map((i) => idOf(i.studentId))).size,
     overdueAmount: overdue.reduce((sum, i) => sum + i.balance, 0),
     overdueStudents: new Set(overdue.map((i) => idOf(i.studentId))).size,
     cautionHeld: caution,

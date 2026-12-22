@@ -32,17 +32,17 @@ const AC_OPTIONS = [
 
 const NEW_FLOOR = 'new';
 const PLACEHOLDER_ID = '000000000000000000000000';
-const floorNameFor = (level: number) => (level === 0 ? 'Ground Floor' : `Floor ${level}`);
+const DEFAULT_FLOOR_NAME = 'Main';
 
-/** Adds a range of rooms (e.g. 201-210) to an existing or new floor. Beds are created per room type. */
+/** Adds a range of rooms (e.g. 201-210). Beds are created per room type. */
 export default function AddRoomsScreen() {
   const { hostelId = '' } = useLocalSearchParams<{ hostelId: string }>();
   const queryClient = useQueryClient();
   const floors = useFloors(hostelId);
 
-  const [floorChoice, setFloorChoice] = useState<string | null>(null);
-  const [floorLevel, setFloorLevel] = useState('');
-  const [floorName, setFloorName] = useState('');
+  const [floorChoice] = useState<string | null>(null);
+  const [floorLevel] = useState('');
+  const [floorName] = useState('');
   const [fromNumber, setFromNumber] = useState('');
   const [toNumber, setToNumber] = useState('');
   const [type, setType] = useState<RoomType>('double');
@@ -59,10 +59,10 @@ export default function AddRoomsScreen() {
   if (floors.error) return <ErrorState error={floors.error} onRetry={() => void floors.refetch()} />;
 
   const existing = floors.data ?? [];
-  const selectedFloor = floorChoice ?? existing.at(-1)?.id ?? NEW_FLOOR;
-  const nextLevel = existing.length ? Math.max(...existing.map((f) => f.level)) + 1 : 0;
-  const level = floorLevel === '' ? nextLevel : Number(floorLevel);
-  const newFloorName = floorName.trim() || floorNameFor(level);
+  // Owners do not pick floors: rooms go into the hostel's first floor, made as "Main" when there is none.
+  const selectedFloor = floorChoice ?? existing[0]?.id ?? NEW_FLOOR;
+  const level = floorLevel === '' ? 0 : Number(floorLevel);
+  const newFloorName = floorName.trim() || DEFAULT_FLOOR_NAME;
 
   const roomNumbers = (): string[] => {
     const from = fromNumber.trim();
@@ -121,33 +121,6 @@ export default function AddRoomsScreen() {
       <Screen
         edges={['left', 'right']}
         footer={<Button title={count > 1 ? `Add ${count} rooms` : 'Add room'} onPress={submit} loading={saving} />}>
-        <OptionGroup
-          label="Floor"
-          options={[...existing.map((f) => ({ value: f.id, label: f.block ? `${f.block} · ${f.name}` : f.name })), { value: NEW_FLOOR, label: '+ New floor' }]}
-          value={selectedFloor}
-          onChange={setFloorChoice}
-        />
-        {selectedFloor === NEW_FLOOR ? (
-          <Row gap={Spacing.md}>
-            <TextField
-              label="Floor number"
-              value={floorLevel}
-              onChangeText={setFloorLevel}
-              placeholder={String(nextLevel)}
-              keyboardType="number-pad"
-              error={errors.level}
-              containerStyle={styles.flex}
-            />
-            <TextField
-              label="Floor name"
-              value={floorName}
-              onChangeText={setFloorName}
-              placeholder={floorNameFor(Number.isInteger(level) ? level : nextLevel)}
-              containerStyle={styles.flex}
-            />
-          </Row>
-        ) : null}
-
         <AppText variant="subheading">Rooms</AppText>
         <Row gap={Spacing.md}>
           <TextField label="From room no." value={fromNumber} onChangeText={setFromNumber} placeholder="201" error={errors.numbers} containerStyle={styles.flex} />

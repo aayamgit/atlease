@@ -13,7 +13,8 @@ import {
   type TextProps,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
+import { AppHeader } from '@/components/app-header';
 import { MaxContentWidth, Radius, Spacing, type ThemeColors, type Tone } from '@/constants/theme';
 import { toneColors, useTheme } from '@/hooks/use-theme';
 
@@ -47,24 +48,87 @@ interface ScreenProps {
   /** Pull-to-refresh. */
   refreshing?: boolean;
   onRefresh?: () => void;
-  /** Screens under a native header only need the bottom/side insets. */
+  /**
+   * Screens under a stack header only need the bottom/side insets. Screens that include the
+   * top edge get the atLease navbar (AppHeader) at the top instead of plain safe-area padding.
+   */
   edges?: Edge[];
   footer?: ReactNode;
+  /** Page title shown in the navbar. */
+  title?: string;
+  subtitle?: string;
+  /** Show a back button in the navbar. */
+  back?: boolean | undefined;
+  headerRight?: ReactNode;
+  /** Floating "+ Add …" buttons at the bottom centre of the screen. */
+  addButtons?: ReadonlyArray<{ label: string; onPress: () => void }> | undefined;
 }
 
-export function Screen({ children, refreshing = false, onRefresh, edges = ['top', 'left', 'right'], footer }: ScreenProps) {
+export function Screen({
+  children,
+  refreshing = false,
+  onRefresh,
+  edges = ['top', 'left', 'right'],
+  footer,
+  title,
+  subtitle,
+  back,
+  headerRight,
+  addButtons = [],
+}: ScreenProps) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const withHeader = edges.includes('top');
+  // The bottom inset (Android's navigation buttons, the iPhone home bar) is added by hand, so a
+  // footer button always sits above it and its background still reaches the screen edge.
   return (
-    <SafeAreaView edges={edges} style={[styles.flex, { backgroundColor: theme.background }]}>
+    <SafeAreaView edges={edges.filter((e) => e === 'left' || e === 'right')} style={[styles.flex, { backgroundColor: theme.background }]}>
+      {withHeader ? <AppHeader title={title} subtitle={subtitle} back={back} right={headerRight} /> : null}
       <ScrollView
-        contentContainerStyle={styles.screenContent}
+        contentContainerStyle={[
+          styles.screenContent,
+          !footer && { paddingBottom: insets.bottom },
+        ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} /> : undefined
         }>
         <View style={styles.screenInner}>{children}</View>
       </ScrollView>
-      {footer ? <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.surface }]}>{footer}</View> : null}
+      {footer ? (
+        <View
+          style={[
+            styles.footer,
+            { borderTopColor: theme.border, backgroundColor: theme.surface, paddingBottom: Spacing.lg + insets.bottom },
+          ]}>
+          {footer}
+        </View>
+      ) : null}
+      {addButtons.length > 0 && !footer ? (
+        // Full-width buttons in a white bar at the bottom, like the Rooms & Beds screen. With two
+        // buttons the first is outlined and the last filled.
+        <View style={[styles.addBar, { borderTopColor: theme.border, backgroundColor: theme.surface, paddingBottom: 12 + insets.bottom }]}>
+          <View style={styles.addBarRow}>
+            {addButtons.map((b, i) => {
+              const outlined = addButtons.length > 1 && i < addButtons.length - 1;
+              return (
+                <Pressable
+                  key={b.label}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add ${b.label}`}
+                  onPress={b.onPress}
+                  style={({ pressed }) => [
+                    styles.addBtn,
+                    outlined ? { borderWidth: 1.5, borderColor: theme.primary, backgroundColor: theme.surface } : { backgroundColor: theme.primary },
+                    pressed && styles.pressed,
+                  ]}>
+                  <Text style={[styles.addBtnText, { color: outlined ? theme.primary : theme.onPrimary }]}>+ Add {b.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -375,6 +439,10 @@ const styles = StyleSheet.create({
   screenContent: { flexGrow: 1, alignItems: 'center' },
   screenInner: { width: '100%', maxWidth: MaxContentWidth, padding: Spacing.lg, gap: Spacing.lg },
   footer: { padding: Spacing.lg, borderTopWidth: StyleSheet.hairlineWidth },
+  addBar: { paddingHorizontal: Spacing.lg, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  addBarRow: { flexDirection: 'row', gap: Spacing.md, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
+  addBtn: { flex: 1, height: 54, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  addBtnText: { fontSize: 17, fontWeight: '700' },
   card: { borderRadius: Radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: Spacing.lg, gap: Spacing.sm },
   sectionHeader: { marginTop: Spacing.sm },
   button: {

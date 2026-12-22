@@ -6,6 +6,7 @@ import {
   GUARDIAN_RELATIONS,
   HOSTEL_ACCESS,
   ID_PROOF_TYPES,
+  INSTITUTION_TYPES,
   STAFF_ROLES,
   STUDENT_STATUSES,
 } from '../constants';
@@ -82,10 +83,13 @@ const studentProfileFields = {
   idProof: idProofInputSchema.optional(),
   institution: z
     .object({
+      type: z.enum(INSTITUTION_TYPES).optional(),
       name: z.string().trim().min(2).max(150),
       course: z.string().trim().max(100).optional(),
       year: z.string().trim().max(20).optional(),
       studentId: z.string().trim().max(50).optional(),
+      address: z.string().trim().max(300).optional(),
+      contactPhone: phoneSchema.optional(),
     })
     .optional(),
   guardians: z.array(guardianSchema).max(4).default([]),

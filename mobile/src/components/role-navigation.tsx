@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import type { ReactNode } from 'react';
+import { AppHeader } from '@/components/app-header';
 import { useTheme } from '@/hooks/use-theme';
 
 /** Native tab bar in Atlease colors. Pass `NativeTabs.Trigger` elements as children. */
@@ -20,13 +21,25 @@ export function RoleTabs({ children }: { children: ReactNode }) {
 /** Stack for the owner and staff areas: the tabs, with detail screens pushed on top. */
 export function RoleStack({ area }: { area: 'owner' | 'staff' }) {
   return (
-    <Stack>
+    <Stack
+      screenOptions={{
+        // Every pushed screen gets the atLease navbar with its title under the brand / hostel name.
+        header: ({ options, back }) => (
+          <AppHeader
+            title={typeof options.title === 'string' ? options.title : undefined}
+            back={Boolean(back)}
+            right={options.headerRight?.({ tintColor: '#FFFFFF', canGoBack: Boolean(back) })}
+          />
+        ),
+      }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       {area === 'owner' ? <Stack.Screen name="hostel/new" options={{ title: 'Add hostel' }} /> : null}
+      {area === 'owner' ? <Stack.Screen name="hostel/[hostelId]/edit" options={{ title: 'Edit hostel' }} /> : null}
       {area === 'owner' ? <Stack.Screen name="settings/payments" options={{ title: 'Online payments' }} /> : null}
-      {area === 'staff' ? <Stack.Screen name="collections" options={{ title: 'Collections' }} /> : null}
+      {/* The screen draws its own navbar (it is also the owner's Payments tab). */}
+      {area === 'staff' ? <Stack.Screen name="collections" options={{ title: 'Payments', headerShown: false }} /> : null}
       <Stack.Screen name="hostel/[hostelId]/index" options={{ title: 'Hostel' }} />
-      <Stack.Screen name="hostel/[hostelId]/add-rooms" options={{ title: 'Add floor / rooms' }} />
+      <Stack.Screen name="hostel/[hostelId]/add-rooms" options={{ title: 'Add rooms' }} />
       <Stack.Screen name="hostel/[hostelId]/admit" options={{ title: 'New admission' }} />
       <Stack.Screen name="student/[studentId]" options={{ title: 'Student' }} />
       <Stack.Screen name="collect/[studentId]" options={{ title: 'Collect payment' }} />

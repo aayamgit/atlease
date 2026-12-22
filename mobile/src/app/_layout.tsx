@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { Colors } from '@/constants/theme';
 import { ApiError } from '@/lib/api';
 import { homeForRole } from '@/lib/roles';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
@@ -22,12 +22,17 @@ function createQueryClient() {
   });
 }
 
+/** Navigation colours in the atLease brand; the app looks the same in light and dark phone themes. */
+const navigationTheme = {
+  ...DefaultTheme,
+  colors: { ...DefaultTheme.colors, primary: Colors.light.primary, background: Colors.light.background, card: Colors.light.surface, text: Colors.light.text, border: Colors.light.border },
+};
+
 export default function RootLayout() {
-  const scheme = useColorScheme();
   const [queryClient] = useState(createQueryClient);
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <ThemeProvider value={navigationTheme}>
         <AuthProvider>
           <RootNavigator />
         </AuthProvider>
@@ -55,9 +60,11 @@ function RootNavigator() {
       <Stack.Screen name="index" />
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" />
+        <Stack.Screen name="signup" />
         <Stack.Screen name="verify" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="waiting" />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="choose-role" />
       </Stack.Protected>

@@ -16,6 +16,7 @@ import { cashfreeWebhookRouter, gatewayRouter } from './modules/gateway/gateway.
 import { hostelsRouter } from './modules/hostels/hostels.routes';
 import { organizationRouter } from './modules/organization/organization.routes';
 import { platformRouter } from './modules/platform/platform.routes';
+import { publicInvitesRouter } from './modules/invites/invites.routes';
 import { staffRouter } from './modules/staff/staff.routes';
 import { studentSelfRouter, studentsRouter } from './modules/students/students.routes';
 
@@ -25,6 +26,8 @@ function v1Router(): Router {
   v1.use('/me', meRouter);
   v1.use('/organization', organizationRouter);
   v1.use('/platform', platformRouter);
+  // No login: a tenant opens their admission link from an SMS. The link's secret is the key.
+  v1.use('/public/invites', publicInvitesRouter);
 
   // Everything below acts inside one organization.
   const org = Router();

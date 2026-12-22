@@ -1,8 +1,8 @@
 import { Colors, type ThemeColors, type Tone } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 
+/** The app keeps the atLease brand look (light) in both phone themes, like the home screen. */
 export function useTheme(): ThemeColors {
-  return Colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  return Colors.light;
 }
 
 /** Foreground and soft background colors for a tone. */

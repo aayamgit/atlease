@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { DEVICE_PLATFORMS } from '../constants';
+import { DEVICE_PLATFORMS, SIGNUP_ACCOUNT_TYPES } from '../constants';
 import { emailSchema, nameSchema, objectIdSchema, phoneSchema } from './common';
+import { signupHostelSchema } from './hostel';
 
 export const deviceInfoSchema = z.object({
   platform: z.enum(DEVICE_PLATFORMS),
@@ -38,6 +39,26 @@ export const resetPasswordSchema = z.object({
   device: deviceInfoSchema.optional(),
 });
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/**
+ * Sign up: prove the number with an OTP, choose a password, say who you are. A hostel owner
+ * also adds their first hostel and gets a business on a free trial.
+ */
+export const registerSchema = z
+  .object({
+    phone: phoneSchema,
+    code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit OTP'),
+    password: passwordSchema,
+    name: nameSchema,
+    accountType: z.enum(SIGNUP_ACCOUNT_TYPES, { message: 'Choose who you are' }),
+    hostel: signupHostelSchema.optional(),
+    device: deviceInfoSchema.optional(),
+  })
+  .refine((v) => v.accountType !== 'owner' || v.hostel !== undefined, {
+    message: 'Add your hostel details',
+    path: ['hostel'],
+  });
+export type RegisterInput = z.infer<typeof registerSchema>;
 
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(500) });
 

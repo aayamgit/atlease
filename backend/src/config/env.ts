@@ -76,6 +76,21 @@ const schema = z
     /** Firebase service account JSON, base64 encoded. Push notifications are off without it. */
     FIREBASE_SERVICE_ACCOUNT_BASE64: z.string().optional(),
 
+    /**
+     * Photo storage: AWS S3 or any S3-compatible service (DigitalOcean Spaces). Photo upload is
+     * off until bucket and keys are set. Leave STORAGE_ENDPOINT empty for AWS S3.
+     */
+    STORAGE_ENDPOINT: z.url().optional().or(z.literal('').transform(() => undefined)),
+    STORAGE_REGION: z.string().default('us-east-1'),
+    STORAGE_BUCKET: z.string().optional().or(z.literal('').transform(() => undefined)),
+    STORAGE_ACCESS_KEY_ID: z.string().optional().or(z.literal('').transform(() => undefined)),
+    STORAGE_SECRET_ACCESS_KEY: z.string().optional().or(z.literal('').transform(() => undefined)),
+    /** Folder inside the bucket, so one bucket can serve several environments. */
+    STORAGE_PREFIX: z.string().default('atlease'),
+
+    /** The owner website (Next.js). Admission links point here: <PUBLIC_WEB_URL>/join/<token>. */
+    PUBLIC_WEB_URL: z.url().default('http://localhost:3000'),
+
     /** Public https address of this API, e.g. https://api.atlease.in. Cashfree sends payment webhooks here. */
     PUBLIC_API_URL: z.url().optional().or(z.literal('').transform(() => undefined)),
   })

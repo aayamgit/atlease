@@ -106,7 +106,7 @@ async function getOrgDetail(orgId: string): Promise<PlatformOrgDetailDTO> {
       id: idOf(h._id),
       name: h.name,
       code: h.code,
-      city: h.address.city,
+      city: h.address?.city ?? '',
       category: h.category,
       status: h.status,
       beds: bedsByHostel.get(idOf(h._id))?.beds ?? 0,

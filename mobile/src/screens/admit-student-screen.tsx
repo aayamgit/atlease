@@ -1,78 +1,173 @@
 import {
   admitStudentSchema,
+  createInviteSchema,
+  formatINR,
+  INVITE_TTL_DAYS,
+  normalizePhone,
   paiseToRupees,
   rupeesToPaise,
   todayISO,
-  type BillingCycle,
-  type Gender,
-  type GuardianRelation,
+  type CreatedInviteDTO,
+  type StudentDocumentKind,
   type StudentDetailDTO,
 } from '@atlease/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
-import { AppText, Button, InlineError, OptionGroup, Row, Screen, TextField } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Alert, KeyboardAvoidingView, Linking, Platform, Share, StyleSheet, View } from 'react-native';
+import { FormSection } from '@/components/form';
+import { AppText, Button, InlineError, Row, Screen, TextField } from '@/components/ui';
+import { Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, fieldErrors } from '@/lib/api';
+import { uploadStudentDocument } from '@/lib/photos';
 import { useRoleBase } from '@/lib/roles';
+import {
+  dmyToIso,
+  emptyTenantDetails,
+  formatDmyInput,
+  isoToDmy,
+  studentProfileFrom,
+  TENANT_STEPS,
+  TenantDetailsFields,
+  tenantStepOf,
+  type TenantDetails,
+} from '@/screens/tenant-form';
 
-const GENDERS: ReadonlyArray<{ value: Gender; label: string }> = [
-  { value: 'male', label: 'Male' },
-  { value: 'female', label: 'Female' },
-  { value: 'other', label: 'Other' },
-];
-const CYCLES: ReadonlyArray<{ value: BillingCycle; label: string }> = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'quarterly', label: 'Quarterly' },
-  { value: 'half_yearly', label: 'Half-yearly' },
-  { value: 'annual', label: 'Yearly' },
-];
-const RELATIONS: ReadonlyArray<{ value: GuardianRelation; label: string }> = [
-  { value: 'father', label: 'Father' },
-  { value: 'mother', label: 'Mother' },
-  { value: 'guardian', label: 'Guardian' },
-];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/**
+ * The first month's rent, as the server bills it: only the days from joining to the month's end,
+ * rounded to the rupee. From then on rent is billed for the whole month, from the 1st.
+ */
+function firstMonth(monthlyPaise: number, date: string): { amount: number; days: number; total: number; label: string } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const total = new Date(y, mo, 0).getDate();
+  if (d < 1 || d > total) return null;
+  const days = total - d + 1;
+  const amount = days === total ? monthlyPaise : Math.round((monthlyPaise * days) / total / 100) * 100;
+  return { amount, days, total, label: `${d}–${total} ${MONTHS[mo - 1]}` };
+}
+
+const toPaise = (rupees: string) => (rupees.trim() ? rupeesToPaise(Number(rupees)) : undefined);
+
+/**
+ * Adds a tenant to the bed that was tapped. Usually the owner only enters name, number and money
+ * and sends the tenant a link to fill in the rest; the full form can still be filled in here.
+ */
 export default function AdmitStudentScreen() {
-  const params = useLocalSearchParams<{ hostelId: string; bedId: string; bedLabel?: string; rent?: string; caution?: string }>();
+  const params = useLocalSearchParams<{
+    hostelId: string;
+    bedId: string;
+    bedLabel?: string;
+    roomNumber?: string;
+    bedCode?: string;
+    rent?: string;
+    caution?: string;
+  }>();
+  const theme = useTheme();
   const base = useRoleBase();
   const queryClient = useQueryClient();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [gender, setGender] = useState<Gender | null>(null);
-  const [admissionDate, setAdmissionDate] = useState(todayISO());
+  // Typed as DD/MM/YYYY; the API gets YYYY-MM-DD.
+  const [joining, setJoining] = useState(isoToDmy(todayISO()));
+  const admissionDate = dmyToIso(joining) ?? '';
   const [rent, setRent] = useState(params.rent ? String(paiseToRupees(Number(params.rent))) : '');
   const [caution, setCaution] = useState(params.caution ? String(paiseToRupees(Number(params.caution))) : '');
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
-  const [admissionFee, setAdmissionFee] = useState('');
-  const [institution, setInstitution] = useState('');
-  const [guardianName, setGuardianName] = useState('');
-  const [guardianPhone, setGuardianPhone] = useState('');
-  const [relation, setRelation] = useState<GuardianRelation>('father');
+  const [extra, setExtra] = useState('');
+  const [fullForm, setFullForm] = useState(false);
+  /** Full form: 0 = name, number and money; 1-5 = TENANT_STEPS. */
+  const [formStep, setFormStep] = useState(0);
+  const lastStep = TENANT_STEPS.length;
+  const [details, setDetails] = useState<TenantDetails>(emptyTenantDetails);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const submit = async () => {
-    const payload = {
-      student: {
-        name,
-        phone,
-        gender: gender ?? undefined,
-        institution: institution.trim() ? { name: institution } : undefined,
-        guardians: guardianName.trim() || guardianPhone.trim() ? [{ name: guardianName, phone: guardianPhone, relation }] : [],
-      },
+  const rentPaise = toPaise(rent) ?? 0;
+  const cautionPaise = toPaise(caution) ?? 0;
+  const extraPaise = toPaise(extra) ?? 0;
+  const first = rentPaise > 0 && admissionDate ? firstMonth(rentPaise, admissionDate) : null;
+  const dueAtJoining = (first?.amount ?? 0) + cautionPaise + extraPaise;
+
+  const issuesToErrors = (issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>) =>
+    Object.fromEntries(issues.map((i) => [i.path.map(String).join('.'), i.message]));
+
+  const sendLink = async () => {
+    const parsed = createInviteSchema.safeParse({
+      name,
+      phone,
       bedId: params.bedId,
       admissionDate,
-      monthlyRent: rent ? rupeesToPaise(Number(rent)) : undefined,
-      cautionMoney: caution ? rupeesToPaise(Number(caution)) : undefined,
-      billing: { billingCycle, admissionFee: admissionFee ? rupeesToPaise(Number(admissionFee)) : 0 },
+      monthlyRent: toPaise(rent),
+      cautionMoney: toPaise(caution),
+      extraAmount: toPaise(extra),
+    });
+    if (!parsed.success) {
+      setErrors(issuesToErrors(parsed.error.issues));
+      return;
+    }
+    setErrors({});
+    setError(null);
+    setSaving(true);
+    try {
+      const invite = await api.post<CreatedInviteDTO>(`/v1/hostels/${params.hostelId}/invites`, parsed.data);
+      await queryClient.invalidateQueries();
+      setSaving(false);
+      offerToSend(invite);
+    } catch (err) {
+      setErrors(fieldErrors(err));
+      setError(err instanceof ApiError ? err.message : 'Could not make the link. Please try again.');
+      setSaving(false);
+    }
+  };
+
+  /** The link is ready: send it by SMS to the tenant's number, or share it another way. */
+  const offerToSend = (invite: CreatedInviteDTO) => {
+    const done = () => router.back();
+    const sms = () => {
+      const separator = Platform.OS === 'ios' ? '&' : '?';
+      void Linking.openURL(`sms:${invite.phone}${separator}body=${encodeURIComponent(invite.message)}`)
+        .catch(() => Share.share({ message: invite.message }))
+        .finally(done);
+    };
+    const share = () => void Share.share({ message: invite.message }).finally(done);
+    Alert.alert(
+      'Link ready',
+      `Bed ${invite.bed.label} is reserved for ${invite.name}. Send the form link to ${invite.phone}. It works for ${INVITE_TTL_DAYS} days.`,
+      [
+        { text: 'Share…', onPress: share },
+        { text: 'Send SMS', onPress: sms, style: 'default' },
+      ],
+      { cancelable: false },
+    );
+  };
+
+  const admitNow = async () => {
+    if (details.dob.trim() && !dmyToIso(details.dob)) {
+      setErrors({ dob: 'Enter the date as DD/MM/YYYY' });
+      setFormStep(1);
+      setError('Please fill in the highlighted fields.');
+      return;
+    }
+    const payload = {
+      student: studentProfileFrom(name, phone, details),
+      bedId: params.bedId,
+      admissionDate,
+      monthlyRent: toPaise(rent),
+      cautionMoney: toPaise(caution),
+      billing: { billingCycle: 'monthly', admissionFee: extraPaise },
     };
     const parsed = admitStudentSchema.safeParse(payload);
     if (!parsed.success) {
-      setErrors(Object.fromEntries(parsed.error.issues.map((i) => [i.path.map(String).join('.'), i.message])));
+      const found = issuesToErrors(parsed.error.issues);
+      setErrors(found);
+      setFormStep(Math.min(...Object.keys(found).map(tenantStepOf)));
+      setError('Please fill in the highlighted fields.');
       return;
     }
     setErrors({});
@@ -80,7 +175,17 @@ export default function AdmitStudentScreen() {
     setSaving(true);
     try {
       const student = await api.post<StudentDetailDTO>(`/v1/hostels/${params.hostelId}/admissions`, parsed.data);
+      // Photos and papers go up once the tenant exists; a failed one can be added again later.
+      let failed = 0;
+      for (const [kind, uri] of Object.entries(details.docs) as Array<[StudentDocumentKind, string]>) {
+        try {
+          await uploadStudentDocument(student.id, kind, uri);
+        } catch {
+          failed += 1;
+        }
+      }
       await queryClient.invalidateQueries();
+      if (failed > 0) Alert.alert('Tenant admitted', `${failed} photo(s) could not be uploaded. Please add them again from the tenant's page.`);
       router.replace(`${base}/student/${student.id}`);
     } catch (err) {
       setErrors(fieldErrors(err));
@@ -89,60 +194,201 @@ export default function AdmitStudentScreen() {
     }
   };
 
+  const nextStep = () => {
+    if (formStep === 0) {
+      const found: Record<string, string> = {};
+      if (name.trim().length < 2) found.name = 'Enter the tenant’s name';
+      if (!normalizePhone(phone)) found.phone = 'Enter a valid 10-digit mobile number';
+      if (!admissionDate) found.admissionDate = 'Enter the date as DD/MM/YYYY';
+      if (!rentPaise) found.monthlyRent = 'Enter the rent';
+      setErrors(found);
+      if (Object.keys(found).length > 0) {
+        setError('Please fill in the highlighted fields.');
+        return;
+      }
+    }
+    setError(null);
+    setFormStep((s) => Math.min(s + 1, lastStep));
+  };
+
+  // Field errors come back as "student.name" from admissions and "name" from links.
+  const err = (field: string) => errors[field] ?? errors[`student.${field}`];
+
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen edges={['left', 'right']} footer={<Button title="Admit student" onPress={submit} loading={saving} />}>
-        <Stack.Screen options={{ title: params.bedLabel ? `Admit to ${params.bedLabel}` : 'New admission' }} />
-        <TextField label="Student name" value={name} onChangeText={setName} error={errors['student.name']} />
-        <TextField
-          label="Student mobile number"
-          prefix="+91"
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-          hint="The student logs in to the Atlease app with this number."
-          error={errors['student.phone']}
-        />
-        <OptionGroup label="Gender" options={GENDERS} value={gender} onChange={setGender} error={errors['student.gender']} />
-        <TextField
-          label="Admission date"
-          value={admissionDate}
-          onChangeText={setAdmissionDate}
-          placeholder="YYYY-MM-DD"
-          hint="A future date reserves the bed until then."
-          error={errors.admissionDate}
-        />
-        <Row gap={Spacing.md}>
-          <TextField label="Rent / month" prefix="₹" value={rent} onChangeText={setRent} keyboardType="decimal-pad" error={errors.monthlyRent} containerStyle={styles.flex} />
-          <TextField label="Caution money" prefix="₹" value={caution} onChangeText={setCaution} keyboardType="decimal-pad" error={errors.cautionMoney} containerStyle={styles.flex} />
-        </Row>
-        <OptionGroup label="Rent is billed" options={CYCLES} value={billingCycle} onChange={setBillingCycle} />
-        <TextField
-          label="Admission fee (optional, one time)"
-          prefix="₹"
-          value={admissionFee}
-          onChangeText={setAdmissionFee}
-          keyboardType="decimal-pad"
-          hint="Caution money and the first rent bill are created with the admission."
-          error={errors['billing.admissionFee']}
-        />
-        <TextField label="College / institute (optional)" value={institution} onChangeText={setInstitution} error={errors['student.institution.name']} />
+      <Screen
+        edges={['left', 'right']}
+        footer={
+          <Row gap={Spacing.md}>
+            {fullForm ? (
+              <>
+                <Button
+                  title="Back"
+                  variant="secondary"
+                  onPress={() => (formStep === 0 ? setFullForm(false) : setFormStep((s) => s - 1))}
+                  style={styles.flex}
+                />
+                {formStep < lastStep ? (
+                  <Button title="Next" onPress={nextStep} style={styles.flex} />
+                ) : (
+                  <Button title="Admit now" onPress={() => void admitNow()} loading={saving} style={styles.flex} />
+                )}
+              </>
+            ) : (
+              <>
+                <Button
+                  title="Fill form here"
+                  variant="secondary"
+                  onPress={() => {
+                    setFullForm(true);
+                    setFormStep(0);
+                    setError(null);
+                  }}
+                  style={styles.flex}
+                />
+                <Button title="Send form link" onPress={() => void sendLink()} loading={saving} style={styles.flex} />
+              </>
+            )}
+          </Row>
+        }>
+        <Stack.Screen options={{ title: 'Add tenant' }} />
+        {params.roomNumber || params.bedCode ? (
+          <View style={[styles.bedBox, { backgroundColor: theme.primary }]}>
+            <View style={styles.bedBoxItem}>
+              <AppText variant="caption" style={styles.bedBoxLabel}>
+                Room No
+              </AppText>
+              <AppText variant="title" style={styles.bedBoxValue}>
+                {params.roomNumber ?? '—'}
+              </AppText>
+            </View>
+            <View style={styles.bedBoxDivider} />
+            <View style={styles.bedBoxItem}>
+              <AppText variant="caption" style={styles.bedBoxLabel}>
+                Bed
+              </AppText>
+              <AppText variant="title" style={styles.bedBoxValue}>
+                {params.bedCode ?? '—'}
+              </AppText>
+            </View>
+          </View>
+        ) : null}
 
-        <AppText variant="subheading">Parent / guardian</AppText>
-        <OptionGroup label="Relation" options={RELATIONS} value={relation} onChange={setRelation} />
-        <TextField label="Name" value={guardianName} onChangeText={setGuardianName} error={errors['student.guardians.0.name']} />
-        <TextField
-          label="Mobile number"
-          prefix="+91"
-          value={guardianPhone}
-          onChangeText={setGuardianPhone}
-          keyboardType="phone-pad"
-          error={errors['student.guardians.0.phone']}
-        />
+        {fullForm ? (
+          <View style={styles.progress}>
+            <Row>
+              <AppText variant="subheading" style={styles.flex}>
+                {formStep === 0 ? 'Tenant & amount' : TENANT_STEPS[formStep - 1]}
+              </AppText>
+              <AppText variant="caption" color="textSecondary">
+                Step {formStep + 1} of {lastStep + 1}
+              </AppText>
+            </Row>
+            <View style={styles.progressBars}>
+              {Array.from({ length: lastStep + 1 }, (_, i) => (
+                <View key={i} style={[styles.progressBar, { backgroundColor: i <= formStep ? theme.primary : theme.border }]} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {!fullForm || formStep === 0 ? (
+        <>
+        <FormSection title="Tenant">
+          <TextField label="Name" value={name} onChangeText={setName} placeholder="Tenant's full name" error={err('name')} />
+          <TextField
+            label="Mobile number"
+            value={phone}
+            onChangeText={setPhone}
+            placeholder="Enter mobile number"
+            keyboardType="phone-pad"
+            maxLength={14}
+            hint={fullForm ? 'The tenant logs in to atLease with this number.' : 'The form link is sent to this number.'}
+            error={err('phone')}
+          />
+        </FormSection>
+
+        <FormSection title="Amount details">
+          <TextField
+            label="Joining date"
+            value={joining}
+            onChangeText={(v) => setJoining(formatDmyInput(v))}
+            placeholder="DD/MM/YYYY"
+            keyboardType="number-pad"
+            maxLength={10}
+            hint="A later date keeps the bed reserved until then."
+            error={errors.admissionDate ?? (joining.length === 10 && !admissionDate ? 'Enter the date as DD/MM/YYYY' : undefined)}
+          />
+          <Row gap={Spacing.md}>
+            <TextField label="Rent / month" prefix="₹" value={rent} onChangeText={setRent} keyboardType="decimal-pad" error={errors.monthlyRent} containerStyle={styles.flex} />
+            <TextField label="Caution money" prefix="₹" value={caution} onChangeText={setCaution} keyboardType="decimal-pad" error={errors.cautionMoney} containerStyle={styles.flex} />
+          </Row>
+          <TextField
+            label="Extra amount (optional, one time)"
+            prefix="₹"
+            value={extra}
+            onChangeText={setExtra}
+            keyboardType="decimal-pad"
+            placeholder="e.g. admission fee"
+            error={errors.extraAmount ?? errors['billing.admissionFee']}
+          />
+
+          {first ? (
+            <View style={[styles.calc, { backgroundColor: theme.primarySoft }]}>
+              <Row>
+                <AppText style={styles.flex}>
+                  First month ({first.label}, {first.days} {first.days === 1 ? 'day' : 'days'})
+                </AppText>
+                <AppText variant="subheading">{formatINR(first.amount)}</AppText>
+              </Row>
+              {cautionPaise > 0 ? (
+                <Row>
+                  <AppText style={styles.flex}>Caution money (refundable)</AppText>
+                  <AppText variant="subheading">{formatINR(cautionPaise)}</AppText>
+                </Row>
+              ) : null}
+              {extraPaise > 0 ? (
+                <Row>
+                  <AppText style={styles.flex}>Extra amount</AppText>
+                  <AppText variant="subheading">{formatINR(extraPaise)}</AppText>
+                </Row>
+              ) : null}
+              <View style={[styles.calcLine, { backgroundColor: theme.primary }]} />
+              <Row>
+                <AppText variant="subheading" style={styles.flex}>
+                  Due at joining
+                </AppText>
+                <AppText variant="heading">{formatINR(dueAtJoining)}</AppText>
+              </Row>
+              <AppText variant="caption" color="textSecondary">
+                After that, {formatINR(rentPaise)} every month from the 1st.
+              </AppText>
+            </View>
+          ) : null}
+        </FormSection>
+
+        </>
+        ) : null}
+
+        {fullForm && formStep > 0 ? <TenantDetailsFields value={details} onChange={setDetails} err={err} step={formStep} /> : null}
+
         <InlineError message={error} />
       </Screen>
     </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({ flex: { flex: 1 } });
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  calc: { borderRadius: Radius.md, padding: Spacing.md, gap: Spacing.sm },
+  calcLine: { height: StyleSheet.hairlineWidth, opacity: 0.4 },
+  /** Highlighted room and bed under the navbar. */
+  progress: { gap: Spacing.sm },
+  progressBars: { flexDirection: 'row', gap: 6 },
+  progressBar: { flex: 1, height: 6, borderRadius: 3 },
+  bedBox: { flexDirection: 'row', alignItems: 'center', borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg },
+  bedBoxItem: { flex: 1, alignItems: 'center', gap: 2 },
+  bedBoxLabel: { color: 'rgba(255,255,255,0.8)', textTransform: 'uppercase', letterSpacing: 1 },
+  bedBoxValue: { color: '#FCD34D' },
+  bedBoxDivider: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.3)' },
+});
