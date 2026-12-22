@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
+import { PhotoSourceSheet } from '@/components/photo-source-sheet';
 import { Colors } from '@/constants/theme';
 import { ApiError } from '@/lib/api';
 import { homeForRole } from '@/lib/roles';
@@ -35,6 +36,7 @@ export default function RootLayout() {
       <ThemeProvider value={navigationTheme}>
         <AuthProvider>
           <RootNavigator />
+          <PhotoSourceSheet />
         </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>

@@ -1,5 +1,6 @@
 import type { HostelDTO, HostelPhotoCategory, StaffDocumentKind, StudentDocumentKind } from '@atlease/shared';
 import { Alert, Linking } from 'react-native';
+import { askPhotoSource } from '@/components/photo-source-sheet';
 import { api, getAccessToken } from './api';
 import { API_URL } from './config';
 
@@ -22,22 +23,6 @@ export class PhotosUnavailableError extends Error {
 const MAX_SIDE = 1280;
 const JPEG_QUALITY = 0.7;
 
-/** Asks where the photo comes from. Resolves null if the user backs out. */
-function askSource(): Promise<'camera' | 'gallery' | null> {
-  return new Promise((resolve) => {
-    Alert.alert(
-      'Add photo',
-      'Take a new photo or choose one from the gallery.',
-      [
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
-        { text: 'Gallery', onPress: () => resolve('gallery') },
-        { text: 'Camera', onPress: () => resolve('camera') },
-      ],
-      { cancelable: true, onDismiss: () => resolve(null) },
-    );
-  });
-}
-
 /**
  * Lets the user take a photo with the camera or choose up to `limit` from the gallery.
  * Returns local file uris (empty if they backed out).
@@ -49,7 +34,7 @@ export async function pickPhotos(limit: number): Promise<string[]> {
   } catch {
     throw new PhotosUnavailableError();
   }
-  const source = await askSource();
+  const source = await askPhotoSource();
   if (!source) return [];
 
   if (source === 'camera') {
