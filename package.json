@@ -17,7 +17,7 @@
     "mobile": "npm run start -w @atlease/mobile",
     "test": "npm run test -w @atlease/backend",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "postinstall": "patch-package"
+    "postinstall": "node scripts/postinstall.cjs"
   },
   "engines": {
     "node": ">=22.12.0"
