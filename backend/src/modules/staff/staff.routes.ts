@@ -25,11 +25,12 @@ import { requirePermission } from '../../middleware/auth';
 import { Membership, User, type MembershipDoc } from '../../models/identity';
 import { Hostel } from '../../models/property';
 import { StaffProfile } from '../../models/staff';
+import { syncStaffMemberCodes } from '../members/member-codes';
 import { currentMonth, profilesFor, salariesFor, toStaffProfileDTO } from './staff.service';
 
 type StaffMembership = Pick<
   MembershipDoc,
-  '_id' | 'userId' | 'role' | 'status' | 'hostelAccess' | 'hostelIds' | 'extraPermissions' | 'revokedPermissions' | 'createdAt'
+  '_id' | 'userId' | 'role' | 'status' | 'hostelAccess' | 'hostelIds' | 'memberCodes' | 'extraPermissions' | 'revokedPermissions' | 'createdAt'
 >;
 
 function toStaffDTO(
@@ -47,6 +48,7 @@ function toStaffDTO(
     status: m.status,
     hostelAccess: m.hostelAccess,
     hostelIds: m.hostelIds.map(idOf),
+    memberCodes: (m.memberCodes ?? []).map((c) => ({ hostelId: idOf(c.hostelId), code: c.code })),
     extraPermissions: m.extraPermissions as Permission[],
     revokedPermissions: m.revokedPermissions as Permission[],
     permissions: resolvePermissions(m.role, m.extraPermissions, m.revokedPermissions),
@@ -149,13 +151,15 @@ staffRouter.post('/', requirePermission('staff.manage'), async (req, res) => {
       { upsert: true },
     );
   }
+  await syncStaffMemberCodes(m.organizationId);
   await audit(req, {
     action: 'staff.add',
     entityType: 'Membership',
     entityId: membership._id,
     meta: { role: input.role, phone: input.phone },
   });
-  const [dto] = await staffDTOs(m.organizationId, [membership.toObject()]);
+  const fresh = (await Membership.findById(membership._id).lean()) ?? membership.toObject();
+  const [dto] = await staffDTOs(m.organizationId, [fresh]);
   res.status(201).json({ data: dto });
 });
 
@@ -192,8 +196,11 @@ staffRouter.patch('/:membershipId', requirePermission('staff.manage'), async (re
 
   const user = await User.findById(membership.userId).select('name phone').lean();
   if (!user) throw notFound('User');
+  // A hostel newly given to them brings an ID there.
+  await syncStaffMemberCodes(m.organizationId);
   await audit(req, { action: 'staff.update', entityType: 'Membership', entityId: membership._id, meta: { fields: Object.keys(input) } });
-  const [dto] = await staffDTOs(m.organizationId, [membership.toObject()]);
+  const updated = (await Membership.findById(membership._id).lean()) ?? membership.toObject();
+  const [dto] = await staffDTOs(m.organizationId, [updated]);
   res.json({ data: dto ?? toStaffDTO(membership, user) });
 });
 

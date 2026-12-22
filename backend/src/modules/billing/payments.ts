@@ -14,7 +14,7 @@ import { CautionEntry, Invoice, Payment } from '../../models/finance';
 import { Stay, Student } from '../../models/residents';
 import { createInvoice } from './invoices';
 import { allocate, applyCredit, recalcInvoice } from './ledger';
-import { assignMemberCode } from './member-code';
+import { assignMemberCode } from '../members/member-codes';
 import { nextDocumentNumber } from './numbering';
 import { getInvoiceDTO, getReceiptDTO } from './queries';
 

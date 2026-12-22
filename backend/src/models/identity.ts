@@ -62,6 +62,11 @@ const membershipSchema = new Schema(
     extraPermissions: { type: [String], default: [] },
     revokedPermissions: { type: [String], default: [] },
     studentId: { type: ObjectId, ref: 'Student' },
+    /** Member IDs ("ASYN00001"), one for each hostel the owner or staff member works in. */
+    memberCodes: {
+      type: [new Schema({ hostelId: { type: ObjectId, ref: 'Hostel', required: true }, code: { type: String, required: true } }, { _id: false })],
+      default: [],
+    },
     invitedBy: { type: ObjectId, ref: 'User' },
   },
   { timestamps: true },

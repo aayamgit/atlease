@@ -22,6 +22,7 @@ import { getAuth, getMembership } from '../../lib/auth-context';
 import { AppError, badRequest, conflict, notFound } from '../../lib/errors';
 import { idOf, idParam, isDuplicateKeyError } from '../../lib/ids';
 import { sniffImageType, storage, storageKey } from '../../lib/storage';
+import { syncStaffMemberCodes } from '../members/member-codes';
 import { freeHostelCode } from './hostel-code';
 import { parse } from '../../lib/validate';
 import { requirePermission } from '../../middleware/auth';
@@ -66,6 +67,7 @@ hostelsRouter.post('/', requirePermission('hostel.create'), async (req, res) => 
       contactPhone: phones?.[0],
       organizationId: m.organizationId,
     });
+    await syncStaffMemberCodes(m.organizationId);
     await audit(req, { action: 'hostel.create', entityType: 'Hostel', entityId: hostel._id, meta: { code: hostel.code } });
     res.status(201).json({ data: toHostelDTO(hostel) });
   } catch (err) {

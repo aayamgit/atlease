@@ -116,6 +116,11 @@ export default function StaffDetailScreen() {
             <AppText color="textSecondary">
               {p?.designation ?? ROLE_LABELS[s.role]} · {formatPhone(s.user.phone)}
             </AppText>
+            {s.memberCodes.length > 0 ? (
+              <AppText variant="label" color="primary">
+                Member ID: {s.memberCodes.map((c) => c.code).join(', ')}
+              </AppText>
+            ) : null}
           </View>
           <Pressable
             accessibilityRole="button"
@@ -197,7 +202,8 @@ export default function StaffDetailScreen() {
           {p.joiningDate ? <AppText color="textSecondary">Joined {isoToDmy(p.joiningDate)}</AppText> : null}
           {p.gender ? <AppText color="textSecondary">Gender: {p.gender}</AppText> : null}
           {p.dob ? <AppText color="textSecondary">Born {isoToDmy(p.dob)}</AppText> : null}
-          {p.address ? <AppText color="textSecondary">{p.address}</AppText> : null}
+          {p.address ? <AppText color="textSecondary">Permanent address: {p.address}</AppText> : null}
+          {p.localAddress ? <AppText color="textSecondary">Local address: {p.localAddress}</AppText> : null}
           {p.emergencyPhone ? <AppText color="textSecondary">Emergency: {formatPhone(p.emergencyPhone)}</AppText> : null}
           {p.documents.length > 0 ? (
             <View style={styles.docs}>

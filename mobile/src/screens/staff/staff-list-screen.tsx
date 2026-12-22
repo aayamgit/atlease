@@ -30,7 +30,7 @@ function StaffCard({ staff }: { staff: StaffDTO }) {
         <View style={styles.flex}>
           <AppText variant="subheading">{staff.user.name ?? staff.user.phone}</AppText>
           <AppText variant="caption" color="textSecondary">
-            {title} · {staff.user.phone}
+            {[staff.memberCodes[0]?.code, title, staff.user.phone].filter(Boolean).join(' · ')}
           </AppText>
         </View>
         {staff.status !== 'active' ? (

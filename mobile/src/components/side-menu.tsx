@@ -66,6 +66,9 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
                 {session?.user.name ?? 'Your account'}
               </Text>
               {session ? <Text style={styles.meta}>{formatPhone(session.user.phone)}</Text> : null}
+              {membership?.memberCodes?.length ? (
+                <Text style={styles.meta}>ID: {membership.memberCodes.map((c) => c.code).join(', ')}</Text>
+              ) : null}
               {membership ? (
                 <Text style={styles.meta} numberOfLines={2}>
                   {ROLE_LABELS[membership.role]} · {membership.organization.name}

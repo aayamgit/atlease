@@ -9,6 +9,7 @@ type ProfileLike = {
   gender?: StaffProfileDTO['gender'] | null;
   dob?: string | null;
   address?: string | null;
+  localAddress?: string | null;
   emergencyPhone?: string | null;
   monthlySalary: number;
   joiningDate?: string | null;
@@ -24,6 +25,7 @@ export function toStaffProfileDTO(p: ProfileLike): StaffProfileDTO {
     gender: p.gender ?? null,
     dob: p.dob ?? null,
     address: p.address ?? null,
+    localAddress: p.localAddress ?? null,
     emergencyPhone: p.emergencyPhone ?? null,
     monthlySalary: p.monthlySalary,
     joiningDate: p.joiningDate ?? null,

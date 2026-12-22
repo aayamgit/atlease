@@ -16,7 +16,7 @@ import { logger } from '../../lib/logger';
 import { GatewayConfig, GatewayOrder, Invoice, Payment, type GatewayOrderDoc } from '../../models/finance';
 import { Student } from '../../models/residents';
 import { allocate } from '../billing/ledger';
-import { assignMemberCode } from '../billing/member-code';
+import { assignMemberCode } from '../members/member-codes';
 import { nextDocumentNumber } from '../billing/numbering';
 import { getReceiptDTO } from '../billing/queries';
 import {

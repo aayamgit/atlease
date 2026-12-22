@@ -35,7 +35,7 @@ const GENDERS = [
 
 /** Which step a field path belongs to. */
 function stepOf(path: string): number {
-  if (/^profile\.(gender|dob|address|emergencyPhone)/.test(path)) return 1;
+  if (/^profile\.(gender|dob|address|localAddress|emergencyPhone)/.test(path)) return 1;
   if (/^profile\.(monthlySalary|joiningDate)/.test(path)) return 2;
   return 0;
 }
@@ -56,6 +56,7 @@ export default function AddStaffScreen() {
   const [gender, setGender] = useState<Gender | null>(null);
   const [dob, setDob] = useState('');
   const [address, setAddress] = useState('');
+  const [localAddress, setLocalAddress] = useState('');
   const [emergency, setEmergency] = useState('');
   const [salary, setSalary] = useState('');
   const [joining, setJoining] = useState(isoToDmy(todayISO()));
@@ -75,6 +76,7 @@ export default function AddStaffScreen() {
       ...(gender ? { gender } : {}),
       ...(dob.trim() ? { dob: dmyToIso(dob) ?? dob.trim() } : {}),
       ...(address.trim() ? { address } : {}),
+      ...(localAddress.trim() ? { localAddress } : {}),
       ...(emergency.trim() ? { emergencyPhone: emergency } : {}),
       monthlySalary: salary.trim() ? rupeesToPaise(Number(salary)) : 0,
       ...(joining.trim() ? { joiningDate: dmyToIso(joining) ?? joining.trim() } : {}),
@@ -226,7 +228,22 @@ export default function AddStaffScreen() {
               maxLength={10}
               error={errors['profile.dob']}
             />
-            <TextField label="Address (optional)" value={address} onChangeText={setAddress} multiline error={errors['profile.address']} />
+            <TextField
+              label="Permanent address (optional)"
+              value={address}
+              onChangeText={setAddress}
+              placeholder="Home address"
+              multiline
+              error={errors['profile.address']}
+            />
+            <TextField
+              label="Local address (optional)"
+              value={localAddress}
+              onChangeText={setLocalAddress}
+              placeholder="Where they stay now"
+              multiline
+              error={errors['profile.localAddress']}
+            />
             <TextField
               label="Emergency contact number (optional)"
               value={emergency}

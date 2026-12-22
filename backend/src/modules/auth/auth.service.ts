@@ -24,6 +24,7 @@ import { signAccessToken } from '../../lib/jwt';
 import { AuditLog, DeviceToken, Membership, Organization, Session, User, type SessionDoc, type UserDoc } from '../../models/identity';
 import { Hostel } from '../../models/property';
 import { freeHostelCode } from '../hostels/hostel-code';
+import { syncStaffMemberCodes } from '../members/member-codes';
 import { createOwnedBusiness } from '../organization/organization.service';
 import { verifyOtp } from './otp.service';
 
@@ -71,6 +72,7 @@ export async function listMembershipDTOs(userId: Types.ObjectId | string): Promi
         organization: { id: idOf(org._id), name: org.name, status: org.status },
         hostelAccess: m.hostelAccess,
         hostelIds: m.hostelIds.map(idOf),
+        memberCodes: (m.memberCodes ?? []).map((c) => ({ hostelId: idOf(c.hostelId), code: c.code })),
         permissions: resolvePermissions(m.role, m.extraPermissions, m.revokedPermissions),
         studentId: m.studentId ? idOf(m.studentId) : null,
       },
@@ -276,6 +278,7 @@ export async function registerWithOtp(input: RegisterInput, meta: RequestMeta): 
   }
 
   if (created) {
+    await syncStaffMemberCodes(created.orgId);
     // Best effort, like every audit entry: a failed write never fails the sign up.
     await AuditLog.insertMany(
       [

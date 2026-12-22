@@ -32,7 +32,7 @@ const C = {
 };
 
 /** Chip and legend colours per bed status. */
-const BED_COLORS: Record<BedStatus, { fg: string; bg: string; dot: string }> = {
+export const BED_COLORS: Record<BedStatus, { fg: string; bg: string; dot: string }> = {
   available: { fg: '#1E7B3A', bg: '#E6F6EC', dot: '#3DBB6A' },
   occupied: { fg: '#2F55D4', bg: '#E5ECFD', dot: '#4F7BF0' },
   reserved: { fg: '#A86A12', bg: '#FDF1DC', dot: '#EDA93A' },

@@ -78,8 +78,15 @@ export interface MembershipDTO {
   organization: { id: string; name: string; status: OrgStatus };
   hostelAccess: HostelAccess;
   hostelIds: string[];
+  /** Member IDs ("ASYN00001"), one per hostel the person works in. */
+  memberCodes: MemberCodeDTO[];
   permissions: Permission[];
   studentId: string | null;
+}
+
+export interface MemberCodeDTO {
+  hostelId: string;
+  code: string;
 }
 
 export interface SessionInfoDTO {
@@ -371,6 +378,7 @@ export interface StaffDTO {
   status: MembershipStatus;
   hostelAccess: HostelAccess;
   hostelIds: string[];
+  memberCodes: MemberCodeDTO[];
   extraPermissions: Permission[];
   revokedPermissions: Permission[];
   permissions: Permission[];
@@ -385,7 +393,9 @@ export interface StaffProfileDTO {
   designation: string | null;
   gender: Gender | null;
   dob: string | null;
+  /** Permanent (home) address. */
   address: string | null;
+  localAddress: string | null;
   emergencyPhone: string | null;
   monthlySalary: number;
   joiningDate: string | null;

@@ -33,7 +33,10 @@ export const staffProfileSchema = z.object({
   designation: z.string().trim().max(60).optional(),
   gender: z.enum(GENDERS).optional(),
   dob: isoDateSchema.optional(),
+  /** Permanent (home) address. */
   address: z.string().trim().max(300).optional(),
+  /** Where they live now, near the hostel. */
+  localAddress: z.string().trim().max(300).optional(),
   emergencyPhone: phoneSchema.optional(),
   /** Monthly salary in paise. */
   monthlySalary: paiseSchema.default(0),
@@ -46,6 +49,7 @@ export const updateStaffProfileSchema = z.object({
   gender: z.enum(GENDERS).optional(),
   dob: isoDateSchema.optional(),
   address: z.string().trim().max(300).optional(),
+  localAddress: z.string().trim().max(300).optional(),
   emergencyPhone: phoneSchema.optional(),
   monthlySalary: paiseSchema.optional(),
   joiningDate: isoDateSchema.optional(),

@@ -43,7 +43,11 @@ export const useFloors = (hostelId: string) =>
   useQuery({ queryKey: queryKeys.floors(hostelId), queryFn: () => api.get<FloorDTO[]>(`/v1/hostels/${hostelId}/floors`) });
 
 export const useRooms = (hostelId: string) =>
-  useQuery({ queryKey: queryKeys.rooms(hostelId), queryFn: () => api.get<RoomDTO[]>(`/v1/hostels/${hostelId}/rooms`) });
+  useQuery({
+    queryKey: queryKeys.rooms(hostelId),
+    queryFn: () => api.get<RoomDTO[]>(`/v1/hostels/${hostelId}/rooms`),
+    enabled: Boolean(hostelId),
+  });
 
 export const useStudents = (q: string, status: StudentStatus | 'all') =>
   useQuery({

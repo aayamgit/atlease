@@ -1,9 +1,10 @@
 import type { StudentStatus } from '@atlease/shared';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { BedPicker } from '@/components/bed-picker';
 import { AppText, Badge, Card, EmptyState, ErrorState, ListRow, LoadingState, OptionGroup, Screen, TextField } from '@/components/ui';
 import { STUDENT_STATUS_TONE } from '@/constants/theme';
-import { useHostels, useStudents } from '@/lib/queries';
+import { useStudents } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
 
 type Filter = StudentStatus | 'all';
@@ -28,15 +29,9 @@ export const STUDENT_STATUS_LABEL: Record<StudentStatus, string> = {
 export default function StudentsScreen() {
   const base = useRoleBase();
   const canAdmit = useCan('student.manage');
-  const hostels = useHostels(canAdmit);
-  /** A tenant is admitted to a vacant bed, so "Add" opens the rooms of the hostel (or the hostel list). */
-  const addTenant = () => {
-    const list = hostels.data ?? [];
-    const [only] = list;
-    if (list.length === 1 && only) router.push(`${base}/hostel/${only.id}`);
-    else if (base === '/owner') router.push('/owner/properties');
-    else router.push(base);
-  };
+  /** A tenant is admitted to a vacant bed, so "Add" first asks for the room and bed in a pop-up. */
+  const [picking, setPicking] = useState(false);
+  const addTenant = () => setPicking(true);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('active');
@@ -55,6 +50,7 @@ export default function StudentsScreen() {
       addButtons={canAdmit ? [{ label: 'tenant', onPress: addTenant }] : undefined}
       refreshing={isRefetching}
       onRefresh={() => void refetch()}>
+      {canAdmit ? <BedPicker visible={picking} onClose={() => setPicking(false)} /> : null}
       <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Name or phone number" autoCorrect={false} />
       <OptionGroup label="Show" options={FILTERS} value={filter} onChange={setFilter} />
 

@@ -25,7 +25,9 @@ const staffProfileSchema = new Schema(
     gender: { type: String, enum: GENDERS },
     /** "YYYY-MM-DD" */
     dob: { type: String },
+    /** Permanent (home) address. */
     address: { type: String, trim: true },
+    localAddress: { type: String, trim: true },
     emergencyPhone: { type: String },
     /** Paise per month. */
     monthlySalary: { type: Number, default: 0, min: 0, required: true },

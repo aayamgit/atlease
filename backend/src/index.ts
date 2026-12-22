@@ -3,6 +3,7 @@ import { env } from './config/env';
 import { connectDb, disconnectDb } from './lib/db';
 import { logger } from './lib/logger';
 import { startBillingScheduler } from './lib/scheduler';
+import { backfillMemberCodes } from './modules/members/member-codes';
 
 async function main(): Promise<void> {
   if (env.NODE_ENV === 'production' && env.SMS_PROVIDER === 'console') {
@@ -14,6 +15,7 @@ async function main(): Promise<void> {
     logger.info(`Atlease API listening on port ${env.PORT}`);
   });
   const stopScheduler = startBillingScheduler();
+  void backfillMemberCodes();
 
   let stopping = false;
   const shutdown = (signal: string) => {
