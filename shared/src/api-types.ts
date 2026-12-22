@@ -613,6 +613,21 @@ export interface CreatedInviteDTO extends InviteDTO {
   message: string;
 }
 
+/** The payment page after the tenant submits their form (through the same link). */
+export interface InvitePaymentDTO {
+  studentName: string;
+  hostelName: string;
+  /** Total to pay now, in paise. */
+  outstanding: number;
+  /** What it is made of, e.g. "Rent · 22 Dec - 31 Dec 2026". */
+  lines: Array<{ label: string; amount: number }>;
+  onlinePayments: boolean;
+  /** Who can take cash: the owner and staff (names and roles only). */
+  collectors: Array<{ id: string; name: string; role: Role }>;
+  receipts: Array<{ id: string; receiptNumber: string; amount: number; mode: PaymentMode; paidAt: string }>;
+  memberCode: string | null;
+}
+
 /** What the tenant's form page shows. Nothing private about the business. */
 export interface PublicInviteDTO {
   status: InviteStatus;

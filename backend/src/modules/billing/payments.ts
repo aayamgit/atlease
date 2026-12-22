@@ -34,8 +34,12 @@ export async function collectPayment(
   studentId: string,
   input: CollectPaymentInput,
   /** Who has the money, when it is not the person recording it (confirmed by their OTP). */
-  options: { collectedBy?: string } = {},
+  options: { collectedBy?: string; allowCash?: boolean } = {},
 ): Promise<ReceiptDTO> {
+  // Cash is only recorded through the OTP flow (cash.ts), where the person who has it confirms.
+  if (input.mode === 'cash' && !options.allowCash) {
+    throw badRequest('Cash needs the OTP of the person who has the money. Use Take payment and choose Cash.', 'CASH_NEEDS_OTP');
+  }
   const student = await accessibleStudent(m, studentId);
   const today = todayISO();
   const paidOn = input.paidOn ?? today;

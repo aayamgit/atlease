@@ -10,9 +10,9 @@ import { requestOtp, verifyOtp } from '../auth/otp.service';
 import { collectPayment } from './payments';
 
 /*
- * Cash a tenant pays goes to someone: the owner, a warden, a manager... When that is not the
- * person entering it in the app, it is only recorded after that person gives the OTP sent to
- * their phone, so nobody can say "I gave the cash to the owner" without the owner agreeing.
+ * Cash a tenant pays goes to someone: the owner, a warden, a manager... It is only recorded after
+ * that person gives the OTP sent to their phone, every time, so no cash is entered without the
+ * person who has it agreeing. Used from the app and from the tenant's form link.
  */
 
 const COLLECTOR_ROLES = ['owner', ...STAFF_ROLES] as const;
@@ -51,7 +51,7 @@ async function collectorFor(m: MembershipContext, hostelId: string, membershipId
   return { membershipId: idOf(c._id), userId: idOf(c.userId), name: user.name ?? user.phone, phone: user.phone };
 }
 
-/** Starts a cash payment: sends the OTP to the person with the cash, unless that is the actor. */
+/** Starts a cash payment: sends the OTP to the person with the cash. */
 export async function requestCashPayment(
   m: MembershipContext,
   actorUserId: string,
@@ -61,9 +61,6 @@ export async function requestCashPayment(
 ): Promise<CashRequestDTO> {
   const { hostelId } = await studentHostel(m, studentId);
   const collector = await collectorFor(m, hostelId, input.collectorId);
-  if (collector.userId === actorUserId) {
-    return { confirmationId: null, otpRequired: false, collectorName: collector.name, phoneMasked: null, expiresIn: 0 };
-  }
   const otp = await requestOtp(collector.phone, ip);
   const confirmation = await CashConfirmation.create({
     organizationId: m.organizationId,
@@ -83,7 +80,7 @@ export async function requestCashPayment(
   };
 }
 
-/** Records the cash once confirmed: by the OTP, or directly when the actor has the cash. */
+/** Records the cash once the person who has it confirms with their OTP. */
 export async function confirmCashPayment(
   m: MembershipContext,
   actorUserId: string,
@@ -92,28 +89,24 @@ export async function confirmCashPayment(
 ): Promise<ReceiptDTO> {
   const { hostelId } = await studentHostel(m, studentId);
   const collector = await collectorFor(m, hostelId, input.collectorId);
-  const byOther = collector.userId !== actorUserId;
-
-  if (byOther) {
-    if (!input.confirmationId || !input.otp) throw badRequest(`Enter the OTP sent to ${collector.name}`, 'OTP_REQUIRED');
-    const pending = await CashConfirmation.findOne({
-      _id: input.confirmationId,
-      organizationId: m.organizationId,
-      studentId,
-      requestedBy: actorUserId,
-      usedAt: null,
-    }).lean();
-    if (!pending || pending.expiresAt < new Date()) {
-      throw new AppError(400, 'OTP_EXPIRED', 'This OTP has expired. Please send a new one.');
-    }
-    if (pending.amount !== input.amount || idOf(pending.collectorMembershipId) !== collector.membershipId) {
-      throw badRequest('The amount or the person changed. Please send a new OTP.', 'CASH_CHANGED');
-    }
-    await verifyOtp(collector.phone, input.otp);
-    // One payment per confirmation, even if the button is pressed twice.
-    const claimed = await CashConfirmation.updateOne({ _id: pending._id, usedAt: null }, { $set: { usedAt: new Date() } });
-    if (claimed.modifiedCount !== 1) throw new AppError(400, 'OTP_EXPIRED', 'This payment was already recorded.');
+  if (!input.confirmationId || !input.otp) throw badRequest(`Enter the OTP sent to ${collector.name}`, 'OTP_REQUIRED');
+  const pending = await CashConfirmation.findOne({
+    _id: input.confirmationId,
+    organizationId: m.organizationId,
+    studentId,
+    requestedBy: actorUserId,
+    usedAt: null,
+  }).lean();
+  if (!pending || pending.expiresAt < new Date()) {
+    throw new AppError(400, 'OTP_EXPIRED', 'This OTP has expired. Please send a new one.');
   }
+  if (pending.amount !== input.amount || idOf(pending.collectorMembershipId) !== collector.membershipId) {
+    throw badRequest('The amount or the person changed. Please send a new OTP.', 'CASH_CHANGED');
+  }
+  await verifyOtp(collector.phone, input.otp);
+  // One payment per confirmation, even if the button is pressed twice.
+  const claimed = await CashConfirmation.updateOne({ _id: pending._id, usedAt: null }, { $set: { usedAt: new Date() } });
+  if (claimed.modifiedCount !== 1) throw new AppError(400, 'OTP_EXPIRED', 'This payment was already recorded.');
 
   const receipt = await collectPayment(
     m,
@@ -122,12 +115,10 @@ export async function confirmCashPayment(
     {
       amount: input.amount,
       mode: 'cash',
-      remarks: byOther ? `Cash with ${collector.name}, confirmed by OTP` : undefined,
+      remarks: `Cash with ${collector.name}, confirmed by OTP`,
     },
-    { collectedBy: collector.userId },
+    { collectedBy: collector.userId, allowCash: true },
   );
-  if (byOther && input.confirmationId) {
-    await CashConfirmation.updateOne({ _id: input.confirmationId }, { $set: { paymentId: receipt.id } });
-  }
+  await CashConfirmation.updateOne({ _id: pending._id }, { $set: { paymentId: receipt.id } });
   return receipt;
 }

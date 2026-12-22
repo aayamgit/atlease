@@ -199,7 +199,7 @@ export default function StudentDetailScreen() {
 
       {feesFooter ? (
         <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border, paddingBottom: Spacing.md + insets.bottom }]}>
-          {canCollect ? <Button title="Collect payment" onPress={() => router.push(`${base}/collect/${student.id}`)} style={styles.flex} /> : null}
+          {canCollect ? <Button title="Collect payment" onPress={() => router.push(`${base}/pay/${student.id}`)} style={styles.flex} /> : null}
           {canCharge ? (
             <Button title="Add charge" variant="secondary" onPress={() => router.push(`${base}/charge/${student.id}`)} style={styles.flex} />
           ) : null}

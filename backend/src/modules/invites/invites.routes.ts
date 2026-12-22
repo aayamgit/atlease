@@ -1,4 +1,12 @@
-import { createInviteSchema, DOCUMENT_CONTENT_TYPES, documentKindQuerySchema, MAX_PHOTO_BYTES, submitInviteSchema } from '@atlease/shared';
+import {
+  cashConfirmSchema,
+  cashRequestSchema,
+  createInviteSchema,
+  DOCUMENT_CONTENT_TYPES,
+  documentKindQuerySchema,
+  MAX_PHOTO_BYTES,
+  submitInviteSchema,
+} from '@atlease/shared';
 import express, { Router } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { env } from '../../config/env';
@@ -17,6 +25,7 @@ import {
   submitInvite,
   uploadInviteDocument,
 } from './invites.service';
+import { confirmInviteCash, createInviteOrder, getInvitePayment, requestInviteCash, verifyInviteOrder } from './invite-payment';
 
 /** Mounted at /v1/hostels/:hostelId/invites behind loadHostel. */
 export const hostelInvitesRouter = Router({ mergeParams: true });
@@ -76,4 +85,28 @@ publicInvitesRouter.post(
 publicInvitesRouter.post('/:token/submit', limiter(20, 15), async (req, res) => {
   const input = parse(submitInviteSchema, req.body);
   res.status(201).json({ data: await submitInvite(String(req.params.token), input) });
+});
+
+/* ---------- after the form: pay online or in cash (confirmed by OTP) ---------- */
+
+publicInvitesRouter.get('/:token/payment', limiter(60, 15), async (req, res) => {
+  res.json({ data: await getInvitePayment(String(req.params.token)) });
+});
+
+publicInvitesRouter.post('/:token/payment/orders', limiter(10, 15), async (req, res) => {
+  res.status(201).json({ data: await createInviteOrder(String(req.params.token)) });
+});
+
+publicInvitesRouter.post('/:token/payment/orders/:orderId/verify', limiter(30, 15), async (req, res) => {
+  res.json({ data: await verifyInviteOrder(String(req.params.token), String(req.params.orderId)) });
+});
+
+publicInvitesRouter.post('/:token/payment/cash-request', limiter(10, 15), async (req, res) => {
+  const input = parse(cashRequestSchema, req.body);
+  res.status(201).json({ data: await requestInviteCash(String(req.params.token), input, req.clientIp) });
+});
+
+publicInvitesRouter.post('/:token/payment/cash-confirm', limiter(20, 15), async (req, res) => {
+  const input = parse(cashConfirmSchema, req.body);
+  res.status(201).json({ data: await confirmInviteCash(String(req.params.token), input) });
 });

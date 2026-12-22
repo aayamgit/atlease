@@ -5,7 +5,7 @@ import { api, bearer, createOwner, login, nextPhone, setupHostel, studentInput }
 const TEST_OTP = '123456';
 
 describe('cash confirmed by OTP', () => {
-  it('records cash with the owner only after the owner gives the OTP', async () => {
+  it('records cash only after the person who has it gives the OTP', async () => {
     const owner = await createOwner();
     const { hostel, rooms } = await setupHostel(owner.token);
     const wardenPhone = nextPhone();
@@ -59,7 +59,7 @@ describe('cash confirmed by OTP', () => {
     // The same OTP cannot record it twice.
     await confirm({ amount: 500_000, collectorId: ownerId, confirmationId: req.confirmationId, otp: TEST_OTP }).expect(400);
 
-    // Cash kept by the warden: no OTP needed.
+    // Cash kept by the warden needs the warden's own OTP too.
     const wardenId = collectors[0]!.id;
     const self = (
       await api()
@@ -68,8 +68,16 @@ describe('cash confirmed by OTP', () => {
         .send({ amount: 100_000, collectorId: wardenId })
         .expect(201)
     ).body.data as CashRequestDTO;
-    expect(self).toMatchObject({ otpRequired: false, confirmationId: null });
-    await confirm({ amount: 100_000, collectorId: wardenId }).expect(201);
+    expect(self).toMatchObject({ otpRequired: true });
+    await confirm({ amount: 100_000, collectorId: wardenId }).expect(400);
+    await confirm({ amount: 100_000, collectorId: wardenId, confirmationId: self.confirmationId, otp: TEST_OTP }).expect(201);
+
+    // Cash cannot be entered the old way, without an OTP.
+    await api()
+      .post(`/v1/students/${student.id}/payments`)
+      .set(bearer(owner.token))
+      .send({ amount: 100_000, mode: 'cash' })
+      .expect(400);
 
     acc = (await api().get(`/v1/students/${student.id}/account`).set(bearer(owner.token)).expect(200)).body.data as StudentAccountDTO;
     expect(acc.payments.map((p) => p.amount).sort()).toEqual([100_000, 500_000]);

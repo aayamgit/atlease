@@ -30,8 +30,8 @@ const sym = (ios: string, android: string) => ({ ios, android, web: android }) a
 
 /**
  * Taking a tenant's payment, also the last page of adding a tenant. Online opens Cashfree on this
- * phone. Cash asks who has the money: if that is someone else (e.g. the warden gave it to the
- * owner), it is recorded only after they give the OTP sent to their phone.
+ * phone. Cash asks who has the money (e.g. the warden gave it to the owner); it is recorded only
+ * after that person gives the OTP sent to their phone, every time.
  */
 export default function TakePaymentScreen() {
   const { studentId = '', from } = useLocalSearchParams<{ studentId: string; from?: string }>();
@@ -99,7 +99,7 @@ export default function TakePaymentScreen() {
     }
   };
 
-  /** Cash: with the person using the app it is recorded at once; with anyone else an OTP goes to them. */
+  /** Cash: an OTP goes to the person who has the money; their OTP records it. */
   const cashNext = async () => {
     if (!collector) return;
     if (amount <= 0) {
@@ -109,7 +109,7 @@ export default function TakePaymentScreen() {
     setBusy(true);
     setError(null);
     try {
-      if (request && collector.id === collectorId && !collector.isYou) {
+      if (request && collector.id === collectorId) {
         const receipt = await api.post<ReceiptDTO>(`/v1/students/${studentId}/payments/cash-confirm`, {
           amount,
           collectorId: collector.id,
@@ -148,9 +148,9 @@ export default function TakePaymentScreen() {
       : method === 'cash'
         ? waitingOtp
           ? 'Confirm with OTP'
-          : collector && !collector.isYou
-            ? `Send OTP to ${collector.name.split(' ')[0]}`
-            : `Record ${amount > 0 ? formatINR(amount) : ''} cash`
+          : collector
+            ? `Send OTP to ${collector.isYou ? 'my phone' : collector.name.split(' ')[0]}`
+            : 'Choose who has the cash'
         : 'Choose online or cash';
 
   return (
@@ -276,7 +276,7 @@ export default function TakePaymentScreen() {
                     </AppText>
                     <AppText variant="caption" color="textSecondary">
                       {ROLE_LABELS[c.role]}
-                      {c.isYou ? ' · no OTP needed' : ' · confirms with OTP'}
+                      {' · confirms with OTP'}
                     </AppText>
                   </View>
                 </Pressable>
@@ -307,6 +307,12 @@ export default function TakePaymentScreen() {
         ) : null}
 
         <InlineError message={error} />
+
+        <Pressable hitSlop={8} onPress={() => router.push(`${base}/collect/${studentId}`)} style={styles.later}>
+          <AppText variant="label" color="primary">
+            Paid by UPI to the hostel, bank transfer or cheque? Record it here
+          </AppText>
+        </Pressable>
       </Screen>
     </KeyboardAvoidingView>
   );

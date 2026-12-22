@@ -18,16 +18,17 @@ import { api, ApiError, fieldErrors } from '@/lib/api';
 import { useStudentAccount } from '@/lib/finance';
 import { useRoleBase } from '@/lib/roles';
 
-const MODES = OFFLINE_PAYMENT_MODES.map((value) => ({ value, label: PAYMENT_MODE_LABELS[value] }));
+// Cash is taken on the Payment screen, where the person who has it confirms with an OTP.
+const MODES = OFFLINE_PAYMENT_MODES.filter((m) => m !== 'cash').map((value) => ({ value, label: PAYMENT_MODE_LABELS[value] }));
 
-/** Staff record money received at the hostel; the receipt opens afterwards. */
+/** Staff record money paid to the hostel by UPI, bank or cheque; the receipt opens afterwards. */
 export default function CollectPaymentScreen() {
   const { studentId = '' } = useLocalSearchParams<{ studentId: string }>();
   const base = useRoleBase();
   const queryClient = useQueryClient();
   const account = useStudentAccount(studentId);
   const [amount, setAmount] = useState<string | null>(null);
-  const [mode, setMode] = useState<OfflinePaymentMode>('cash');
+  const [mode, setMode] = useState<OfflinePaymentMode>('upi');
   const [reference, setReference] = useState('');
   const [paidOn, setPaidOn] = useState(todayISO());
   const [remarks, setRemarks] = useState('');

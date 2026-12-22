@@ -55,7 +55,7 @@ export function OverviewTab({
               <AppText color="textSecondary">{due > 0 ? 'Amount due' : 'No dues'}</AppText>
               <AppText style={[styles.due, { color: due > 0 ? theme.danger : theme.success }]}>{formatINR(due)}</AppText>
             </View>
-            {canCollect ? <Button title="Collect payment" onPress={() => router.push(`${base}/collect/${student.id}`)} /> : null}
+            {canCollect ? <Button title="Collect payment" onPress={() => router.push(`${base}/pay/${student.id}`)} /> : null}
           </View>
         </Panel>
       ) : null}

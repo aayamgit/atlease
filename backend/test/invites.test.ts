@@ -1,4 +1,4 @@
-import type { CreatedInviteDTO, PublicInviteDTO, RoomDTO, StudentDetailDTO } from '@atlease/shared';
+import type { CashRequestDTO, CreatedInviteDTO, InvitePaymentDTO, PublicInviteDTO, RoomDTO, StudentDetailDTO } from '@atlease/shared';
 import { Readable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storage } from '../src/lib/storage';
@@ -143,5 +143,40 @@ describe('admission links', () => {
 
   it('does not open for a made-up link', async () => {
     await api().get('/v1/public/invites/not-a-real-token-000000000').expect(404);
+  });
+
+  it('after the form, lets the tenant pay in cash confirmed by the OTP of the person who takes it', async () => {
+    const { token } = await setup();
+    // No payment page before the form is in.
+    await api().get(`/v1/public/invites/${token}/payment`).expect(409);
+    await api().post(`/v1/public/invites/${token}/otp`).expect(200);
+    await api().post(`/v1/public/invites/${token}/submit`).send({ code: TEST_OTP, student: studentForm }).expect(201);
+
+    let page = (await api().get(`/v1/public/invites/${token}/payment`).expect(200)).body.data as InvitePaymentDTO;
+    expect(page.outstanding).toBeGreaterThan(0);
+    expect(page.lines.map((l) => l.label)).toContain('Caution money');
+    expect(page.collectors).toEqual([expect.objectContaining({ role: 'owner', name: 'Ravi Sharma' })]);
+    expect(page.onlinePayments).toBe(false);
+    expect(page.memberCode).toBeNull();
+    // Online needs Cashfree set up.
+    await api().post(`/v1/public/invites/${token}/payment/orders`).expect(409);
+
+    const ownerId = page.collectors[0]!.id;
+    const req = (
+      await api().post(`/v1/public/invites/${token}/payment/cash-request`).send({ amount: page.outstanding, collectorId: ownerId }).expect(201)
+    ).body.data as CashRequestDTO;
+    await api()
+      .post(`/v1/public/invites/${token}/payment/cash-confirm`)
+      .send({ amount: page.outstanding, collectorId: ownerId, confirmationId: req.confirmationId, otp: '000000' })
+      .expect(400);
+    await api()
+      .post(`/v1/public/invites/${token}/payment/cash-confirm`)
+      .send({ amount: page.outstanding, collectorId: ownerId, confirmationId: req.confirmationId, otp: TEST_OTP })
+      .expect(201);
+
+    page = (await api().get(`/v1/public/invites/${token}/payment`).expect(200)).body.data as InvitePaymentDTO;
+    expect(page.outstanding).toBe(0);
+    expect(page.receipts).toHaveLength(1);
+    expect(page.memberCode).toMatch(/^[A-Z0-9]+\d{5}$/);
   });
 });

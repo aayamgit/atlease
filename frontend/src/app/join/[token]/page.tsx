@@ -17,6 +17,7 @@ import {
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/client';
+import { InvitePayment } from './payment';
 
 /* ------------------------------------------------------------------ styles */
 
@@ -358,15 +359,24 @@ export default function JoinPage() {
   if (!invite) return shell(<p className="py-10 text-center text-slate-500">Loading…</p>);
 
   if (done || invite.status === 'submitted') {
+    // The form is in: the same link now takes the first payment, online or in cash.
     return shell(
-      <div className="rounded-2xl bg-white p-6 text-center">
-        <p className="text-4xl">✅</p>
-        <p className="mt-3 text-xl font-bold text-[#16194A]">Form submitted</p>
-        <p className="mt-2 text-slate-600">
-          Welcome to {done ?? invite.hostel.name}! Your bed {invite.bedLabel} is booked from {longDate(invite.admissionDate)}. You can log in to the
-          atLease app with your mobile number.
-        </p>
-      </div>,
+      <>
+        <div className="rounded-2xl bg-white p-5 text-center">
+          <p className="text-3xl">✅</p>
+          <p className="mt-2 text-lg font-bold text-[#16194A]">Form submitted</p>
+          <p className="mt-1 text-slate-600">
+            Welcome to {done ?? invite.hostel.name}! Your bed {invite.bedLabel} is booked from {longDate(invite.admissionDate)}. You can log in to
+            the atLease app with your mobile number.
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-bold tracking-wider text-[#1F2266]">LAST STEP</p>
+          <h2 className="mt-1 text-2xl font-bold text-[#16194A]">Payment</h2>
+          <p className="mt-0.5 text-sm text-slate-500">Pay online, or in cash to the hostel (confirmed with an OTP).</p>
+        </div>
+        <InvitePayment token={token} />
+      </>,
     );
   }
   if (invite.status !== 'pending') {

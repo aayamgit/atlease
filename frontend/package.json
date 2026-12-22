@@ -10,10 +10,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@atlease/shared": "*",
+    "@cashfreepayments/cashfree-js": "^1.0.7",
     "next": "16.5.3",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "@atlease/shared": "*"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
