@@ -16,6 +16,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 import { AppHeader } from '@/components/app-header';
 import { MaxContentWidth, Radius, Spacing, type ThemeColors, type Tone } from '@/constants/theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { toneColors, useTheme } from '@/hooks/use-theme';
 
 /* ---------------------------------- text ---------------------------------- */
@@ -82,6 +83,7 @@ export function Screen({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const keyboard = useKeyboardHeight();
   useEffect(() => {
     scroller.current?.scrollTo({ y: 0, animated: false });
   }, [scrollKey]);
@@ -89,7 +91,7 @@ export function Screen({
   // The bottom inset (Android's navigation buttons, the iPhone home bar) is added by hand, so a
   // footer button always sits above it and its background still reaches the screen edge.
   return (
-    <SafeAreaView edges={edges.filter((e) => e === 'left' || e === 'right')} style={[styles.flex, { backgroundColor: theme.background }]}>
+    <SafeAreaView edges={edges.filter((e) => e === 'left' || e === 'right')} style={[styles.flex, { backgroundColor: theme.background, paddingBottom: keyboard }]}>
       {withHeader ? <AppHeader title={title} subtitle={subtitle} back={back} right={headerRight} /> : null}
       <ScrollView
         ref={scroller}

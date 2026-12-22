@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Brand, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -28,6 +29,7 @@ type OtpMode = 'create' | 'forgot';
  * from `Brand` rather than the theme.
  */
 export default function LoginScreen() {
+  const keyboard = useKeyboardHeight();
   const { loginWithPassword, requestOtp } = useAuth();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -95,7 +97,7 @@ export default function LoginScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
       <StatusBar style="dark" />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={[styles.flex, { paddingBottom: keyboard }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.inner}>
             <View style={styles.brandRow}>
