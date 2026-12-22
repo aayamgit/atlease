@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Icon, type IconName } from '@/components/landing/icons';
+import { LEGAL } from '@/components/legal';
 import { FeesMockup, HomeMockup, RoomsMockup } from '@/components/landing/mockups';
 
 export const metadata: Metadata = {
@@ -274,7 +275,7 @@ export default function Home() {
                   ))}
                 </ul>
                 <a
-                  href="#start"
+                  href={p.cta === 'Talk to us' ? LEGAL.whatsapp : '#start'}
                   className={`mt-8 rounded-xl px-5 py-3.5 text-center font-bold ${
                     p.featured ? 'bg-[#FCD34D] text-[#1F2266] hover:bg-[#fbc91f]' : 'border-2 border-[#1F2266] text-[#1F2266] hover:bg-[#EEF1F9]'
                   }`}>
@@ -331,16 +332,22 @@ export default function Home() {
             <Image src="/logo-mark.png" alt="" width={17} height={20} />
             <b className="text-[#1F2266]">atLease</b> · Hostel & PG management
           </span>
-          <span className="flex gap-5">
-            <a href="#features" className="hover:text-[#1F2266]">
-              Features
-            </a>
-            <a href="#pricing" className="hover:text-[#1F2266]">
-              Pricing
-            </a>
-            <Link href="/login" className="hover:text-[#1F2266]">
-              Log in
+          <span className="flex flex-wrap justify-center gap-x-5 gap-y-1">
+            <Link href="/privacy" className="hover:text-[#1F2266]">
+              Privacy policy
             </Link>
+            <Link href="/refund" className="hover:text-[#1F2266]">
+              Refund policy
+            </Link>
+            <Link href="/terms" className="hover:text-[#1F2266]">
+              Terms
+            </Link>
+            <a href={`mailto:${LEGAL.email}`} className="hover:text-[#1F2266]">
+              {LEGAL.email}
+            </a>
+            <a href={LEGAL.phoneHref} className="hover:text-[#1F2266]">
+              {LEGAL.phone}
+            </a>
           </span>
           <span>© atLease</span>
         </div>
