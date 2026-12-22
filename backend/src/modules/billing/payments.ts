@@ -33,6 +33,8 @@ export async function collectPayment(
   actorUserId: string,
   studentId: string,
   input: CollectPaymentInput,
+  /** Who has the money, when it is not the person recording it (confirmed by their OTP). */
+  options: { collectedBy?: string } = {},
 ): Promise<ReceiptDTO> {
   const student = await accessibleStudent(m, studentId);
   const today = todayISO();
@@ -51,7 +53,7 @@ export async function collectPayment(
       mode: input.mode,
       reference: input.reference,
       paidAt,
-      collectedBy: actorUserId,
+      collectedBy: options.collectedBy ?? actorUserId,
       remarks: input.remarks,
       unallocated: input.amount,
     });

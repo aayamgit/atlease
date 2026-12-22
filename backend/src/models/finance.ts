@@ -214,3 +214,26 @@ const gatewayOrderSchema = new Schema(
 gatewayOrderSchema.index({ studentId: 1, createdAt: -1 });
 export type GatewayOrderDoc = HydratedDocument<InferSchemaType<typeof gatewayOrderSchema>>;
 export const GatewayOrder = model('GatewayOrder', gatewayOrderSchema);
+
+/* --------------------------- cash confirmations --------------------------- */
+
+/**
+ * Cash a tenant handed to someone other than the person recording it, waiting for that person's
+ * OTP. The amount and the person are fixed here, so an OTP confirms exactly this payment.
+ */
+const cashConfirmationSchema = new Schema(
+  {
+    organizationId: { type: ObjectId, ref: 'Organization', required: true },
+    studentId: { type: ObjectId, ref: 'Student', required: true },
+    amount: { type: Number, required: true, min: 1 },
+    collectorMembershipId: { type: ObjectId, ref: 'Membership', required: true },
+    collectorUserId: { type: ObjectId, ref: 'User', required: true },
+    requestedBy: { type: ObjectId, ref: 'User', required: true },
+    expiresAt: { type: Date, required: true },
+    usedAt: { type: Date, default: null },
+    paymentId: { type: ObjectId, ref: 'Payment' },
+  },
+  { timestamps: true },
+);
+cashConfirmationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 86_400 });
+export const CashConfirmation = model('CashConfirmation', cashConfirmationSchema);

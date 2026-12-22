@@ -361,6 +361,27 @@ export interface GatewayOrderDTO {
   invoiceIds: string[];
 }
 
+/** Someone who can take cash for a hostel: the owner or a staff member. */
+export interface CashCollectorDTO {
+  /** Membership id. */
+  id: string;
+  name: string;
+  role: Role;
+  /** The person using the app: no OTP needed. */
+  isYou: boolean;
+}
+
+export interface CashRequestDTO {
+  /** Null when no OTP is needed (the cash is with the person recording it). */
+  confirmationId: string | null;
+  otpRequired: boolean;
+  collectorName: string;
+  /** e.g. "+91 98•••••210" */
+  phoneMasked: string | null;
+  /** Seconds until the OTP expires. */
+  expiresIn: number;
+}
+
 export interface GatewayOrderResultDTO {
   orderId: string;
   status: GatewayOrderStatus;

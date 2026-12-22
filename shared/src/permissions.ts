@@ -74,6 +74,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   warden: [
     'hostel.read',
     'student.read',
+    // Wardens take cash from tenants; cash they pass to someone else needs that person's OTP.
+    'fee.read',
+    'payment.collect',
     'call.send',
     'notice.manage',
     'complaint.manage',

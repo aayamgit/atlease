@@ -1,0 +1,327 @@
+import {
+  formatINR,
+  paiseToRupees,
+  ROLE_LABELS,
+  rupeesToPaise,
+  type CashCollectorDTO,
+  type CashRequestDTO,
+  type GatewayOrderDTO,
+  type GatewayOrderResultDTO,
+  type ReceiptDTO,
+} from '@atlease/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { StepHeader } from '@/components/form';
+import { AppText, Button, ErrorState, InlineError, LoadingState, Screen, TextField } from '@/components/ui';
+import { Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { api, ApiError } from '@/lib/api';
+import { openCashfreeCheckout } from '@/lib/cashfree-checkout';
+import { invoiceTitle, useStudentAccount } from '@/lib/finance';
+import { useStudent } from '@/lib/queries';
+import { useRoleBase } from '@/lib/roles';
+
+type Method = 'online' | 'cash';
+
+const sym = (ios: string, android: string) => ({ ios, android, web: android }) as SymbolViewProps['name'];
+
+/**
+ * Taking a tenant's payment, also the last page of adding a tenant. Online opens Cashfree on this
+ * phone. Cash asks who has the money: if that is someone else (e.g. the warden gave it to the
+ * owner), it is recorded only after they give the OTP sent to their phone.
+ */
+export default function TakePaymentScreen() {
+  const { studentId = '', from } = useLocalSearchParams<{ studentId: string; from?: string }>();
+  const fromAdmission = from === 'admission';
+  const theme = useTheme();
+  const base = useRoleBase();
+  const queryClient = useQueryClient();
+  const student = useStudent(studentId);
+  const account = useStudentAccount(studentId);
+  const hostelId = student.data?.hostel?.id ?? '';
+  const collectors = useQuery({
+    queryKey: ['cash-collectors', hostelId],
+    queryFn: () => api.get<CashCollectorDTO[]>(`/v1/hostels/${hostelId}/cash-collectors`),
+    enabled: Boolean(hostelId),
+  });
+
+  const [method, setMethod] = useState<Method | null>(null);
+  const [amountText, setAmountText] = useState<string | null>(null);
+  const [collectorId, setCollectorId] = useState<string | null>(null);
+  const [request, setRequest] = useState<CashRequestDTO | null>(null);
+  const [otp, setOtp] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (student.isLoading || account.isLoading) return <LoadingState />;
+  if (student.error || account.error || !student.data || !account.data) {
+    return <ErrorState error={student.error ?? account.error} onRetry={() => void (student.refetch(), account.refetch())} />;
+  }
+  const acc = account.data;
+  const tenant = student.data;
+  const open = acc.invoices.filter((i) => i.status === 'open' && i.balance > 0);
+  const amountShown = amountText ?? (acc.outstanding > 0 ? String(paiseToRupees(acc.outstanding)) : '');
+  const amount = Number(amountShown) > 0 ? rupeesToPaise(Number(amountShown)) : 0;
+  const people = collectors.data ?? [];
+  const collector = people.find((c) => c.id === (collectorId ?? people[0]?.id)) ?? null;
+
+  const leave = () => router.replace(`${base}/student/${studentId}`);
+
+  const done = async (receipt: ReceiptDTO) => {
+    await queryClient.invalidateQueries();
+    const fresh = await api.get<{ memberCode: string | null }>(`/v1/students/${studentId}`).catch(() => null);
+    Alert.alert(
+      'Payment received',
+      [`${formatINR(receipt.amount)} received. Receipt ${receipt.receiptNumber}.`, fresh?.memberCode ? `Member ID: ${fresh.memberCode}` : null]
+        .filter(Boolean)
+        .join('\n'),
+      [{ text: 'See receipt', onPress: () => router.replace(`${base}/receipt/${receipt.id}`) }, { text: 'Done', onPress: leave }],
+    );
+  };
+
+  const payOnline = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const order = await api.post<GatewayOrderDTO>(`/v1/students/${studentId}/payments/orders`, {});
+      const outcome = await openCashfreeCheckout(order);
+      // Always ask the server: it checks with Cashfree, whatever the checkout said.
+      const result = await api.post<GatewayOrderResultDTO>(`/v1/students/${studentId}/payments/orders/${order.orderId}/verify`, {});
+      if (result.status === 'paid' && result.receipt) await done(result.receipt);
+      else setError(outcome.error ?? result.lastAttempt?.message ?? 'The payment was not completed.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Payment could not be started.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Cash: with the person using the app it is recorded at once; with anyone else an OTP goes to them. */
+  const cashNext = async () => {
+    if (!collector) return;
+    if (amount <= 0) {
+      setError('Enter the amount received.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      if (request && collector.id === collectorId && !collector.isYou) {
+        const receipt = await api.post<ReceiptDTO>(`/v1/students/${studentId}/payments/cash-confirm`, {
+          amount,
+          collectorId: collector.id,
+          confirmationId: request.confirmationId,
+          otp: otp.trim(),
+        });
+        await done(receipt);
+        return;
+      }
+      const req = await api.post<CashRequestDTO>(`/v1/students/${studentId}/payments/cash-request`, { amount, collectorId: collector.id });
+      if (!req.otpRequired) {
+        const receipt = await api.post<ReceiptDTO>(`/v1/students/${studentId}/payments/cash-confirm`, { amount, collectorId: collector.id });
+        await done(receipt);
+        return;
+      }
+      setCollectorId(collector.id);
+      setRequest(req);
+      setOtp('');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Changing the amount or the person needs a new OTP.
+  const resetOtp = () => {
+    setRequest(null);
+    setOtp('');
+  };
+
+  const waitingOtp = method === 'cash' && request !== null && collector?.id === collectorId;
+  const footerTitle =
+    method === 'online'
+      ? `Pay ${formatINR(acc.outstanding)} online`
+      : method === 'cash'
+        ? waitingOtp
+          ? 'Confirm with OTP'
+          : collector && !collector.isYou
+            ? `Send OTP to ${collector.name.split(' ')[0]}`
+            : `Record ${amount > 0 ? formatINR(amount) : ''} cash`
+        : 'Choose online or cash';
+
+  return (
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Screen
+        edges={['left', 'right']}
+        footer={
+          <View style={styles.footer}>
+            <Button
+              title={footerTitle}
+              disabled={!method || (method === 'online' && (!acc.onlinePayments || acc.outstanding <= 0)) || (waitingOtp && otp.trim().length < 4)}
+              loading={busy}
+              onPress={() => void (method === 'online' ? payOnline() : cashNext())}
+            />
+            <Pressable accessibilityRole="button" onPress={leave} hitSlop={8} style={styles.later}>
+              <AppText variant="label" color="textSecondary">
+                {fromAdmission ? 'Pay later' : 'Cancel'}
+              </AppText>
+            </Pressable>
+          </View>
+        }>
+        <Stack.Screen options={{ title: 'Payment' }} />
+        {fromAdmission ? (
+          <StepHeader step={6} total={7} title="Payment" hint={`${tenant.name} is added. Take the first payment now, online or in cash.`} />
+        ) : null}
+
+        <View style={[styles.card, { backgroundColor: theme.surface }]}>
+          <AppText color="textSecondary">To pay now</AppText>
+          <AppText style={[styles.total, { color: acc.outstanding > 0 ? theme.danger : theme.success }]}>{formatINR(acc.outstanding)}</AppText>
+          {open.map((inv) => (
+            <View key={inv.id} style={[styles.line, { borderTopColor: theme.border }]}>
+              <AppText style={styles.flex}>{invoiceTitle(inv)}</AppText>
+              <AppText variant="subheading">{formatINR(inv.balance)}</AppText>
+            </View>
+          ))}
+        </View>
+
+        <AppText variant="heading">How is the tenant paying?</AppText>
+        <View style={styles.methods}>
+          {(
+            [
+              { value: 'online', title: 'Online', hint: 'UPI, card, net banking', icon: sym('creditcard.fill', 'credit_card') },
+              { value: 'cash', title: 'Cash', hint: 'Paid in hand', icon: sym('banknote.fill', 'payments') },
+            ] as const
+          ).map((m) => {
+            const active = method === m.value;
+            return (
+              <Pressable
+                key={m.value}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active }}
+                onPress={() => {
+                  setMethod(m.value);
+                  setError(null);
+                }}
+                style={[
+                  styles.method,
+                  { backgroundColor: active ? theme.primarySoft : theme.surface, borderColor: active ? theme.primary : theme.border },
+                ]}>
+                <View style={[styles.methodIcon, { backgroundColor: theme.primary }]}>
+                  <SymbolView name={m.icon} size={26} tintColor={theme.onPrimary} />
+                </View>
+                <AppText variant="subheading">{m.title}</AppText>
+                <AppText variant="caption" color="textSecondary">
+                  {m.hint}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {method === 'online' ? (
+          <View style={[styles.card, { backgroundColor: theme.surface }]}>
+            {acc.onlinePayments ? (
+              <AppText color="textSecondary">
+                Cashfree opens on this phone. The tenant pays the full {formatINR(acc.outstanding)} by UPI, card or net banking, and the
+                receipt is made at once.
+              </AppText>
+            ) : (
+              <AppText color="danger">
+                Online payments are not set up for this hostel yet. The owner can set them up in the menu under Online payments.
+              </AppText>
+            )}
+          </View>
+        ) : null}
+
+        {method === 'cash' ? (
+          <View style={[styles.card, { backgroundColor: theme.surface }]}>
+            <TextField
+              label="Amount received (₹)"
+              value={amountShown}
+              onChangeText={(v) => {
+                setAmountText(v.replace(/[^\d.]/g, ''));
+                resetOtp();
+              }}
+              keyboardType="decimal-pad"
+            />
+            <AppText variant="label" color="textSecondary">
+              Who has the cash?
+            </AppText>
+            {collectors.isLoading ? <LoadingState /> : null}
+            {people.map((c) => {
+              const active = c.id === collector?.id;
+              return (
+                <Pressable
+                  key={c.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => {
+                    setCollectorId(c.id);
+                    if (c.id !== collectorId) resetOtp();
+                  }}
+                  style={[styles.person, { borderColor: active ? theme.primary : theme.border, backgroundColor: active ? theme.primarySoft : theme.surface }]}>
+                  <SymbolView
+                    name={active ? sym('largecircle.fill.circle', 'radio_button_checked') : sym('circle', 'radio_button_unchecked')}
+                    size={22}
+                    tintColor={active ? theme.primary : theme.textSecondary}
+                  />
+                  <View style={styles.flex}>
+                    <AppText variant="subheading">
+                      {c.name}
+                      {c.isYou ? ' (you)' : ''}
+                    </AppText>
+                    <AppText variant="caption" color="textSecondary">
+                      {ROLE_LABELS[c.role]}
+                      {c.isYou ? ' · no OTP needed' : ' · confirms with OTP'}
+                    </AppText>
+                  </View>
+                </Pressable>
+              );
+            })}
+
+            {waitingOtp && request ? (
+              <View style={styles.otpBox}>
+                <AppText>
+                  OTP sent to {request.collectorName} ({request.phoneMasked}). Ask them for it. The cash is recorded only after their OTP.
+                </AppText>
+                <TextField
+                  label="OTP"
+                  value={otp}
+                  onChangeText={(v) => setOtp(v.replace(/\D/g, '').slice(0, 6))}
+                  keyboardType="number-pad"
+                  placeholder="6-digit OTP"
+                  maxLength={6}
+                />
+                <Pressable hitSlop={8} onPress={resetOtp}>
+                  <AppText variant="label" color="primary">
+                    Send a new OTP
+                  </AppText>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        <InlineError message={error} />
+      </Screen>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  card: { borderRadius: 18, padding: Spacing.lg, gap: Spacing.sm },
+  total: { fontSize: 32, lineHeight: 40, fontWeight: '800' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm },
+  methods: { flexDirection: 'row', gap: Spacing.md },
+  method: { flex: 1, alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: Radius.lg, paddingVertical: Spacing.lg },
+  methodIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderWidth: 1, borderRadius: Radius.md, padding: Spacing.md },
+  otpBox: { gap: Spacing.sm, marginTop: Spacing.sm },
+  footer: { gap: Spacing.sm },
+  later: { alignSelf: 'center', paddingVertical: 4 },
+});

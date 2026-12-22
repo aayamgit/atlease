@@ -1,6 +1,9 @@
 import {
   collectionsQuerySchema,
+  cashConfirmSchema,
+  cashRequestSchema,
   collectPaymentSchema,
+  createGatewayOrderSchema,
   createChargeSchema,
   discountSchema,
   duesQuerySchema,
@@ -16,6 +19,8 @@ import { idOf, idParam } from '../../lib/ids';
 import { parse } from '../../lib/validate';
 import { requirePermission, requireRole } from '../../middleware/auth';
 import { Student } from '../../models/residents';
+import { createStudentOrder, verifyStudentOrder } from '../gateway/gateway.service';
+import { confirmCashPayment, listCashCollectors, requestCashPayment } from './cash';
 import { runBillingJobs } from './invoices';
 import { collectPayment, createCharge, discountInvoice, voidInvoice, voidPayment, waiveInvoice } from './payments';
 import { getCollectionsSummary, getDues, getInvoiceDTO, getPayments, getReceiptDTO, getStudentAccount } from './queries';
@@ -49,6 +54,49 @@ billingRouter.post('/students/:studentId/payments', requirePermission('payment.c
     meta: { studentId, amount: receipt.amount, mode: receipt.mode, receiptNumber: receipt.receiptNumber },
   });
   res.status(201).json({ data: receipt });
+});
+
+/* ------------------------- cash, confirmed by OTP ------------------------- */
+
+billingRouter.get('/hostels/:hostelId/cash-collectors', requirePermission('payment.collect'), async (req, res) => {
+  const hostelId = idParam(req.params.hostelId, 'Hostel');
+  res.json({ data: await listCashCollectors(getMembership(req), getAuth(req).userId, hostelId) });
+});
+
+billingRouter.post('/students/:studentId/payments/cash-request', requirePermission('payment.collect'), async (req, res) => {
+  const input = parse(cashRequestSchema, req.body);
+  const studentId = idParam(req.params.studentId, 'Student');
+  res.status(201).json({ data: await requestCashPayment(getMembership(req), getAuth(req).userId, studentId, input, req.ip) });
+});
+
+billingRouter.post('/students/:studentId/payments/cash-confirm', requirePermission('payment.collect'), async (req, res) => {
+  const input = parse(cashConfirmSchema, req.body);
+  const studentId = idParam(req.params.studentId, 'Student');
+  const receipt = await confirmCashPayment(getMembership(req), getAuth(req).userId, studentId, input);
+  await audit(req, {
+    action: 'payment.collect',
+    entityType: 'Payment',
+    entityId: receipt.id,
+    meta: { studentId, amount: receipt.amount, mode: 'cash', receiptNumber: receipt.receiptNumber, collectorId: input.collectorId, otp: Boolean(input.otp) },
+  });
+  res.status(201).json({ data: receipt });
+});
+
+/* ------------------- online, on the owner's or staff's phone ------------------- */
+
+billingRouter.post('/students/:studentId/payments/orders', requirePermission('payment.collect'), async (req, res) => {
+  const { invoiceIds } = parse(createGatewayOrderSchema, req.body ?? {});
+  const m = getMembership(req);
+  const studentId = idParam(req.params.studentId, 'Student');
+  await assertStudentAccess(m, studentId);
+  res.status(201).json({ data: await createStudentOrder(m.organizationId, studentId, getAuth(req).userId, invoiceIds) });
+});
+
+billingRouter.post('/students/:studentId/payments/orders/:orderId/verify', requirePermission('payment.collect'), async (req, res) => {
+  const m = getMembership(req);
+  const studentId = idParam(req.params.studentId, 'Student');
+  await assertStudentAccess(m, studentId);
+  res.json({ data: await verifyStudentOrder(m.organizationId, studentId, String(req.params.orderId)) });
 });
 
 billingRouter.post('/students/:studentId/invoices', requirePermission('fee.manage'), async (req, res) => {

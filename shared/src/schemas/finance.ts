@@ -38,6 +38,26 @@ export const collectPaymentSchema = z.object({
 });
 export type CollectPaymentInput = z.infer<typeof collectPaymentSchema>;
 
+/**
+ * Cash handed to someone (owner or staff). Unless it is the person recording it, it only counts
+ * once they confirm with the OTP sent to their phone.
+ */
+export const cashRequestSchema = z.object({
+  amount: positivePaise,
+  /** Membership of the person who has the cash. */
+  collectorId: objectIdSchema,
+});
+export type CashRequestInput = z.infer<typeof cashRequestSchema>;
+
+export const cashConfirmSchema = z.object({
+  amount: positivePaise,
+  collectorId: objectIdSchema,
+  /** From the cash request; not needed when the cash is with the person recording it. */
+  confirmationId: objectIdSchema.optional(),
+  otp: z.string().trim().regex(/^\d{4,8}$/, 'Enter the OTP').optional(),
+});
+export type CashConfirmInput = z.infer<typeof cashConfirmSchema>;
+
 export const chargeItemSchema = z.object({
   category: z.enum(MANUAL_CHARGE_CATEGORIES),
   description: z.string().trim().min(2).max(120),

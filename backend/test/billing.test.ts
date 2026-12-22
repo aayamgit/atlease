@@ -117,7 +117,7 @@ describe('late fees', () => {
 });
 
 describe('who may do what with money', () => {
-  it('lets an accountant collect but only the owner discount, waive and cancel; wardens see no fees', async () => {
+  it('lets an accountant collect but only the owner discount, waive and cancel; wardens collect, mess staff see no fees', async () => {
     const owner = await createOwner();
     const { hostel, rooms } = await setupHostel(owner.token);
     const student = await admit(owner.token, hostel.id, rooms[0]!.beds[0]!.id, thisMonthStart);
@@ -133,6 +133,7 @@ describe('who may do what with money', () => {
     };
     const accountant = await staff('accountant');
     const warden = await staff('warden');
+    const cook = await staff('mess_staff');
 
     const receipt = (
       await api()
@@ -143,12 +144,15 @@ describe('who may do what with money', () => {
     ).body.data as ReceiptDTO;
     expect(receipt.collectedBy?.name).toBe('Test accountant');
 
-    await api().get(`/v1/students/${student.id}/account`).set(bearer(warden)).expect(403);
+    await api().get(`/v1/students/${student.id}/account`).set(bearer(cook)).expect(403);
+    await api().get(`/v1/students/${student.id}/account`).set(bearer(warden)).expect(200);
     const anyInvoice = (await account(owner.token, student.id)).invoices[0]!;
-    await api().get(`/v1/invoices/${anyInvoice.id}`).set(bearer(warden)).expect(403);
+    await api().get(`/v1/invoices/${anyInvoice.id}`).set(bearer(cook)).expect(403);
     const fetched = await api().get(`/v1/invoices/${anyInvoice.id}`).set(bearer(accountant)).expect(200);
     expect(fetched.body.data).toMatchObject({ id: anyInvoice.id, number: anyInvoice.number });
-    await api().post(`/v1/students/${student.id}/payments`).set(bearer(warden)).send({ amount: 100, mode: 'cash' }).expect(403);
+    await api().post(`/v1/students/${student.id}/payments`).set(bearer(cook)).send({ amount: 100, mode: 'cash' }).expect(403);
+    // Wardens may collect: a bad amount gets past the permission check and fails as invalid.
+    await api().post(`/v1/students/${student.id}/payments`).set(bearer(warden)).send({ amount: 0, mode: 'cash' }).expect(400);
 
     const rent = (await account(owner.token, student.id)).invoices.find((i) => i.kind === 'rent')!;
     await api()

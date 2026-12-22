@@ -187,7 +187,8 @@ export default function AdmitStudentScreen() {
       }
       await queryClient.invalidateQueries();
       if (failed > 0) Alert.alert('Tenant admitted', `${failed} photo(s) could not be uploaded. Please add them again from the tenant's page.`);
-      router.replace(`${base}/student/${student.id}`);
+      // Last page of the form: the first payment, online or in cash.
+      router.replace({ pathname: `${base}/pay/[studentId]`, params: { studentId: student.id, from: 'admission' } });
     } catch (err) {
       setErrors(fieldErrors(err));
       setError(err instanceof ApiError ? err.message : 'Could not admit. Please try again.');
@@ -287,7 +288,8 @@ export default function AdmitStudentScreen() {
         {fullForm ? (
           <StepHeader
             step={formStep}
-            total={lastStep + 1}
+            // The payment page comes after the last one.
+            total={lastStep + 2}
             title={formStep === 0 ? 'Tenant & amount' : (TENANT_STEPS[formStep - 1] ?? '')}
             hint={formStep === 0 ? 'Name, mobile number and what they pay' : TENANT_STEP_HINTS[formStep - 1]}
           />
