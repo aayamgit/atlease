@@ -15,7 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Linking, Platform, Share, StyleSheet, View } from 'react-native';
-import { FormSection } from '@/components/form';
+import { FormSection, StepHeader } from '@/components/form';
 import { AppText, Button, InlineError, Row, Screen, TextField } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -28,6 +28,7 @@ import {
   formatDmyInput,
   isoToDmy,
   studentProfileFrom,
+  TENANT_STEP_HINTS,
   TENANT_STEPS,
   TenantDetailsFields,
   tenantStepOf,
@@ -275,21 +276,12 @@ export default function AdmitStudentScreen() {
         ) : null}
 
         {fullForm ? (
-          <View style={styles.progress}>
-            <Row>
-              <AppText variant="subheading" style={styles.flex}>
-                {formStep === 0 ? 'Tenant & amount' : TENANT_STEPS[formStep - 1]}
-              </AppText>
-              <AppText variant="caption" color="textSecondary">
-                Step {formStep + 1} of {lastStep + 1}
-              </AppText>
-            </Row>
-            <View style={styles.progressBars}>
-              {Array.from({ length: lastStep + 1 }, (_, i) => (
-                <View key={i} style={[styles.progressBar, { backgroundColor: i <= formStep ? theme.primary : theme.border }]} />
-              ))}
-            </View>
-          </View>
+          <StepHeader
+            step={formStep}
+            total={lastStep + 1}
+            title={formStep === 0 ? 'Tenant & amount' : (TENANT_STEPS[formStep - 1] ?? '')}
+            hint={formStep === 0 ? 'Name, mobile number and what they pay' : TENANT_STEP_HINTS[formStep - 1]}
+          />
         ) : null}
 
         {!fullForm || formStep === 0 ? (
@@ -383,9 +375,6 @@ const styles = StyleSheet.create({
   calc: { borderRadius: Radius.md, padding: Spacing.md, gap: Spacing.sm },
   calcLine: { height: StyleSheet.hairlineWidth, opacity: 0.4 },
   /** Highlighted room and bed under the navbar. */
-  progress: { gap: Spacing.sm },
-  progressBars: { flexDirection: 'row', gap: 6 },
-  progressBar: { flex: 1, height: 6, borderRadius: 3 },
   bedBox: { flexDirection: 'row', alignItems: 'center', borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg },
   bedBoxItem: { flex: 1, alignItems: 'center', gap: 2 },
   bedBoxLabel: { color: 'rgba(255,255,255,0.8)', textTransform: 'uppercase', letterSpacing: 1 },

@@ -169,7 +169,15 @@ export function studentProfileFrom(name: string, phone: string, d: TenantDetails
 }
 
 /** The steps of the tenant form, after name, number and money. */
-export const TENANT_STEPS = ['About the tenant', 'Home address', 'School / college / office', 'Parent & guardian', 'Photos & documents'] as const;
+export const TENANT_STEPS = ['Personal details', 'Address', 'Work profile', 'Parent & guardian', 'Photos & documents'] as const;
+/** One line under each step's heading. */
+export const TENANT_STEP_HINTS = [
+  'Gender, date of birth, email and blood group',
+  'Permanent home address',
+  'School, coaching, college or office',
+  'Who to call about the tenant',
+  'Photos and ID cards (clear photos, or PDF)',
+] as const;
 
 /** Which tenant step (1-based, as in TENANT_STEPS) a field path belongs to; 0 = name, number, money. */
 export function tenantStepOf(path: string): number {
@@ -214,7 +222,7 @@ export function TenantDetailsFields({
   return (
     <>
       {show(1) ? (
-      <FormSection title="About the tenant">
+      <FormSection>
         <OptionGroup label="Gender" options={GENDERS} value={d.gender} onChange={(v) => set('gender', v)} error={err('gender')} />
         <TextField
           label="Date of birth"
@@ -240,7 +248,7 @@ export function TenantDetailsFields({
       ) : null}
 
       {show(2) ? (
-      <FormSection title="Home address">
+      <FormSection>
         <TextField label="House, street, area" value={d.line1} onChangeText={(v) => set('line1', v)} error={err('permanentAddress.line1')} />
         <SelectField
           label="State"
@@ -286,7 +294,7 @@ export function TenantDetailsFields({
       ) : null}
 
       {show(3) ? (
-      <FormSection title="School / college / office">
+      <FormSection>
         <OptionGroup label="Studies or works at" options={ORG_TYPES} value={d.orgType} onChange={(v) => set('orgType', v)} error={err('institution.type')} />
         {d.orgType ? (
           <>
@@ -338,7 +346,7 @@ export function TenantDetailsFields({
       ) : null}
 
       {show(5) ? (
-      <FormSection title="Photos & documents">
+      <FormSection>
         <AppText variant="caption" color="textSecondary">
           Take or choose a photo of each. They upload when you tap “Admit now”.
         </AppText>

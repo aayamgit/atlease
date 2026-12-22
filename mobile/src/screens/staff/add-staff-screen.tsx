@@ -17,7 +17,7 @@ import { router, Stack } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { FormSection, SelectField } from '@/components/form';
+import { FormSection, SelectField, StepHeader } from '@/components/form';
 import { AppText, Button, InlineError, OptionGroup, Row, Screen, TextField } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -26,7 +26,13 @@ import { pickPhotos, PhotosUnavailableError, uploadStaffDocument } from '@/lib/p
 import { useHostels } from '@/lib/queries';
 import { dmyToIso, formatDmyInput, isoToDmy } from '@/screens/tenant-form';
 
-const STEPS = ['Staff member', 'Personal details', 'Salary', 'Photo & Aadhaar'] as const;
+const STEPS = ['Staff member', 'Personal details & address', 'Salary', 'Photo & Aadhaar'] as const;
+const STEP_HINTS = [
+  'Name, mobile number and job',
+  'Gender, date of birth, addresses and emergency number',
+  'Monthly salary and joining date',
+  'A photo and the Aadhaar card',
+] as const;
 const GENDERS = [
   { value: 'male', label: 'Male' },
   { value: 'female', label: 'Female' },
@@ -159,24 +165,10 @@ export default function AddStaffScreen() {
           </Row>
         }>
         <Stack.Screen options={{ title: 'Add staff' }} />
-        <View style={styles.progress}>
-          <Row>
-            <AppText variant="subheading" style={styles.flex}>
-              {STEPS[step]}
-            </AppText>
-            <AppText variant="caption" color="textSecondary">
-              Step {step + 1} of {STEPS.length}
-            </AppText>
-          </Row>
-          <View style={styles.bars}>
-            {STEPS.map((s, i) => (
-              <View key={s} style={[styles.bar, { backgroundColor: i <= step ? theme.primary : theme.border }]} />
-            ))}
-          </View>
-        </View>
+        <StepHeader step={step} total={STEPS.length} title={STEPS[step] ?? ''} hint={STEP_HINTS[step]} />
 
         {step === 0 ? (
-          <FormSection title="Staff member">
+          <FormSection>
             <TextField label="Full name" value={name} onChangeText={setName} error={errors.name} />
             <TextField label="Mobile number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={14} error={errors.phone} />
             <SelectField
@@ -217,7 +209,7 @@ export default function AddStaffScreen() {
         ) : null}
 
         {step === 1 ? (
-          <FormSection title="Personal details">
+          <FormSection>
             <OptionGroup label="Gender" options={GENDERS} value={gender} onChange={setGender} />
             <TextField
               label="Date of birth (optional)"
@@ -255,7 +247,7 @@ export default function AddStaffScreen() {
         ) : null}
 
         {step === 2 ? (
-          <FormSection title="Salary">
+          <FormSection>
             <TextField
               label="Monthly salary"
               prefix="₹"
@@ -278,7 +270,7 @@ export default function AddStaffScreen() {
         ) : null}
 
         {last ? (
-          <FormSection title="Photo & Aadhaar">
+          <FormSection>
             {STAFF_DOCUMENT_KINDS.map((kind) => {
               const uri = docs[kind];
               return (
@@ -319,9 +311,6 @@ export default function AddStaffScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   pressed: { opacity: 0.75 },
-  progress: { gap: Spacing.sm },
-  bars: { flexDirection: 'row', gap: 6 },
-  bar: { flex: 1, height: 6, borderRadius: 3 },
   doc: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: Radius.md, padding: Spacing.md },
   thumb: { width: 52, height: 52, borderRadius: Radius.sm, overflow: 'hidden' },
   icon: { alignItems: 'center', justifyContent: 'center' },

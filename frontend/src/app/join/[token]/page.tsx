@@ -37,7 +37,16 @@ const DOC_HINTS: Record<StudentDocumentKind, string> = {
 };
 
 /** The form, one screen at a time. */
-const STEPS = ['About you', 'Home address', 'School / college / office', 'Parent & guardian', 'Photos & documents', 'Verify & submit'] as const;
+const STEPS = ['Personal details', 'Address', 'Work profile', 'Parent & guardian', 'Photos & documents', 'Verify & submit'] as const;
+/** One line under each step's heading. */
+const STEP_HINTS = [
+  'Your name, gender, date of birth and email',
+  'Your permanent home address',
+  'Your school, coaching, college or office',
+  'Who the hostel can call about you',
+  'Your photos and ID cards (clear photos, or PDF)',
+  'Check your details and confirm with the OTP',
+] as const;
 
 /** Which step a field belongs to, by the start of its path ("guardians.0.phone" -> 3). */
 function stepOf(path: string): number {
@@ -387,13 +396,12 @@ export default function JoinPage() {
 
       {/* Progress */}
       <div>
-        <div className="mb-2 flex items-center justify-between text-sm">
-          <span className="font-bold text-[#16194A]">{STEPS[step]}</span>
-          <span className="text-slate-500">
-            Step {step + 1} of {STEPS.length}
-          </span>
-        </div>
-        <div className="flex gap-1.5">
+        <p className="text-xs font-bold tracking-wider text-[#1F2266]">
+          STEP {step + 1} OF {STEPS.length}
+        </p>
+        <h2 className="mt-1 text-2xl font-bold text-[#16194A]">{STEPS[step]}</h2>
+        <p className="mt-0.5 text-sm text-slate-500">{STEP_HINTS[step]}</p>
+        <div className="mt-3 flex gap-1.5">
           {STEPS.map((s, i) => (
             <div key={s} className={`h-2 flex-1 rounded-full ${i <= step ? 'bg-[#1F2266]' : 'bg-slate-300'}`} />
           ))}

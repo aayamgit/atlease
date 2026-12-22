@@ -289,18 +289,45 @@ export function PhotoPickerField({
 
 /* ------------------------------- section card ------------------------------ */
 
-export function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+export function FormSection({ title, children }: { title?: string; children: React.ReactNode }) {
   const theme = useTheme();
   return (
     <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      <AppText variant="subheading">{title}</AppText>
+      {title ? <AppText variant="subheading">{title}</AppText> : null}
       {children}
+    </View>
+  );
+}
+
+/** The top of each page of a step-by-step form: "STEP 2 OF 6", the page's heading, a hint and progress. */
+export function StepHeader({ step, total, title, hint }: { step: number; total: number; title: string; hint?: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.stepHeader}>
+      <AppText variant="caption" color="primary" style={styles.stepCount}>
+        STEP {step + 1} OF {total}
+      </AppText>
+      <AppText variant="heading">{title}</AppText>
+      {hint ? (
+        <AppText variant="caption" color="textSecondary">
+          {hint}
+        </AppText>
+      ) : null}
+      <View style={styles.stepBars}>
+        {Array.from({ length: total }, (_, i) => (
+          <View key={i} style={[styles.stepBar, { backgroundColor: i <= step ? theme.primary : theme.border }]} />
+        ))}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  stepHeader: { gap: 4 },
+  stepCount: { fontWeight: '700', letterSpacing: 0.8 },
+  stepBars: { flexDirection: 'row', gap: 6, marginTop: Spacing.sm },
+  stepBar: { flex: 1, height: 6, borderRadius: 3 },
   field: { gap: Spacing.xs },
   pressed: { opacity: 0.7 },
   disabled: { opacity: 0.5 },
