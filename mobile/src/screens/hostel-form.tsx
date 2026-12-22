@@ -3,7 +3,6 @@ import {
   HOSTEL_CATEGORY_LABELS,
   HOSTEL_PHOTO_CATEGORIES,
   HOSTEL_PHOTO_CATEGORY_LABELS,
-  INDIA_CITIES,
   INDIA_DISTRICTS,
   INDIA_STATES,
   MAX_PHOTOS_BY_CATEGORY,
@@ -154,7 +153,6 @@ export function HostelFormFields({
 }) {
   const set = <K extends keyof HostelFormState>(key: K, v: HostelFormState[K]) => onChange({ ...f, [key]: v });
   const districts = f.state ? (INDIA_DISTRICTS[f.state] ?? []) : [];
-  const cities = f.state ? (INDIA_CITIES[f.state] ?? []) : [];
   // Every category always has a list, even in a form started before a category existed.
   const photos = { ...noPhotos(), ...f.photos };
   const saved = (category: HostelPhotoCategory) => savedPhotos.filter((p) => p.category === category);
@@ -217,7 +215,7 @@ export function HostelFormFields({
           options={INDIA_STATES}
           placeholder="Select state"
           onChange={(v) =>
-            onChange({ ...f, state: v, district: v === f.state ? f.district : null, city: v === f.state ? f.city : '' })
+            onChange({ ...f, state: v, district: v === f.state ? f.district : null })
           }
           error={errors['address.state']}
         />
@@ -231,14 +229,12 @@ export function HostelFormFields({
           allowCustom
           error={errors['address.district']}
         />
-        <SelectField
+        <TextField
           label="City / town"
-          value={f.city || null}
-          options={cities}
-          placeholder={f.state ? 'Select city' : 'Select a state first'}
-          onChange={(v) => set('city', v)}
-          disabled={!f.state}
-          allowCustom
+          value={f.city}
+          onChangeText={(v) => set('city', v)}
+          placeholder="e.g. Indore"
+          autoCapitalize="words"
           error={errors['address.city']}
         />
         <TextField

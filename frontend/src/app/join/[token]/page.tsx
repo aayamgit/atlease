@@ -2,7 +2,6 @@
 
 import {
   BLOOD_GROUPS,
-  INDIA_CITIES,
   INDIA_DISTRICTS,
   INDIA_STATES,
   INSTITUTION_DETAIL_LABELS,
@@ -371,7 +370,6 @@ export default function JoinPage() {
   }
 
   const districts = state ? (INDIA_DISTRICTS[state] ?? []) : [];
-  const cities = state ? (INDIA_CITIES[state] ?? []) : [];
   const detailLabel = orgType ? INSTITUTION_DETAIL_LABELS[orgType] : null;
   const last = step === STEPS.length - 1;
 
@@ -454,7 +452,6 @@ export default function JoinPage() {
                 onChange={(e) => {
                   setState(e.target.value);
                   setDistrict('');
-                  setCity('');
                 }}>
                 <option value="">Choose state</option>
                 {INDIA_STATES.map((s) => (
@@ -468,7 +465,7 @@ export default function JoinPage() {
               <ListInput id="districts" value={district} onChange={setDistrict} options={districts} placeholder={state ? 'Choose or type' : 'Choose a state first'} disabled={!state} />
             </Field>
             <Field title="City / town" error={errors['permanentAddress.city']}>
-              <ListInput id="cities" value={city} onChange={setCity} options={cities} placeholder={state ? 'Choose or type' : 'Choose a state first'} disabled={!state} />
+              <input className={input} value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g. Indore" maxLength={80} />
             </Field>
             <Field title="Pincode" error={errors['permanentAddress.pincode']}>
               <input className={input} inputMode="numeric" maxLength={6} value={pincode} onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))} />

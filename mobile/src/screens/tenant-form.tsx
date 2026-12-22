@@ -1,6 +1,5 @@
 import {
   BLOOD_GROUPS,
-  INDIA_CITIES,
   INDIA_DISTRICTS,
   INDIA_STATES,
   INSTITUTION_DETAIL_LABELS,
@@ -201,7 +200,6 @@ export function TenantDetailsFields({
   const theme = useTheme();
   const set = <K extends keyof TenantDetails>(key: K, v: TenantDetails[K]) => onChange({ ...d, [key]: v });
   const districts = d.state ? (INDIA_DISTRICTS[d.state] ?? []) : [];
-  const cities = d.state ? (INDIA_CITIES[d.state] ?? []) : [];
   const detailLabel = d.orgType ? INSTITUTION_DETAIL_LABELS[d.orgType] : null;
 
   const pickDoc = async (kind: StudentDocumentKind) => {
@@ -249,7 +247,7 @@ export function TenantDetailsFields({
           value={d.state}
           options={INDIA_STATES}
           placeholder="Select state"
-          onChange={(v) => onChange({ ...d, state: v, district: v === d.state ? d.district : null, city: v === d.state ? d.city : '' })}
+          onChange={(v) => onChange({ ...d, state: v, district: v === d.state ? d.district : null })}
           error={err('permanentAddress.state')}
         />
         <SelectField
@@ -264,14 +262,12 @@ export function TenantDetailsFields({
         />
         <Row gap={Spacing.md}>
           <View style={styles.flex}>
-            <SelectField
+            <TextField
               label="City"
-              value={d.city || null}
-              options={cities}
-              placeholder={d.state ? 'Select city' : 'State first'}
-              onChange={(v) => set('city', v)}
-              disabled={!d.state}
-              allowCustom
+              value={d.city}
+              onChangeText={(v) => set('city', v)}
+              placeholder="e.g. Indore"
+              autoCapitalize="words"
               error={err('permanentAddress.city')}
             />
           </View>
