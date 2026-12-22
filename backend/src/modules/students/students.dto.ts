@@ -46,6 +46,7 @@ export function toStudentListItemDTO(s: StudentLean, ctx: ListContext): StudentL
   const hostelId = optionalId(s.hostelId);
   const stayId = optionalId(s.currentStayId);
   const bedId = optionalId(s.currentBedId);
+  const photo = [...(s.documents ?? [])].reverse().find((d) => d.kind === 'student_photo' && d.contentType.startsWith('image/'));
   return {
     id: idOf(s._id),
     name: s.name,
@@ -58,6 +59,8 @@ export function toStudentListItemDTO(s: StudentLean, ctx: ListContext): StudentL
     bedLabel: bedId ? (ctx.bedLabels.get(bedId) ?? null) : null,
     institutionName: s.institution?.name ?? null,
     admissionDate: stayId ? (ctx.stays.get(stayId)?.admissionDate ?? null) : null,
+    expectedCheckoutDate: stayId ? (ctx.stays.get(stayId)?.expectedCheckoutDate ?? null) : null,
+    photoPath: photo ? `/v1/students/${idOf(s._id)}/documents/${idOf(photo._id)}` : null,
   };
 }
 

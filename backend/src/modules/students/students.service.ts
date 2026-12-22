@@ -86,7 +86,14 @@ async function findAccessibleStudent(m: MembershipContext, studentId: string) {
 
 export async function listStudents(
   m: MembershipContext,
-  query: { page: number; limit: number; hostelId?: string | undefined; status?: StudentStatus | undefined; q?: string | undefined },
+  query: {
+    page: number;
+    limit: number;
+    hostelId?: string | undefined;
+    status?: StudentStatus | undefined;
+    q?: string | undefined;
+    sort?: 'name' | 'newest' | undefined;
+  },
 ): Promise<PaginatedResponse<StudentListItemDTO>> {
   const filter: Record<string, unknown> = { organizationId: m.organizationId };
   if (query.hostelId) {
@@ -109,7 +116,7 @@ export async function listStudents(
     Student.countDocuments(filter),
     Student.find(filter)
       .collation({ locale: 'en' })
-      .sort({ name: 1 })
+      .sort(query.sort === 'newest' ? { createdAt: -1 } : { name: 1 })
       .skip((query.page - 1) * query.limit)
       .limit(query.limit)
       .lean(),

@@ -49,11 +49,11 @@ export const useRooms = (hostelId: string) =>
     enabled: Boolean(hostelId),
   });
 
-export const useStudents = (q: string, status: StudentStatus | 'all') =>
+export const useStudents = (q: string, status: StudentStatus | 'all', sort: 'name' | 'newest' = 'name') =>
   useQuery({
-    queryKey: queryKeys.students(q, status),
+    queryKey: [...queryKeys.students(q, status), sort],
     queryFn: () => {
-      const params = new URLSearchParams({ limit: '50' });
+      const params = new URLSearchParams({ limit: '50', sort });
       if (q) params.set('q', q);
       if (status !== 'all') params.set('status', status);
       return api.page<PaginatedResponse<StudentListItemDTO>>(`/v1/students?${params.toString()}`);

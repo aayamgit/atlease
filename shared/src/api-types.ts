@@ -480,6 +480,9 @@ export interface StudentListItemDTO {
   bedLabel: string | null;
   institutionName: string | null;
   admissionDate: string | null;
+  expectedCheckoutDate: string | null;
+  /** API path of the tenant's photo (needs the access token), if one was added. */
+  photoPath: string | null;
 }
 
 export interface StayDTO {

@@ -182,4 +182,6 @@ export const studentListQuerySchema = paginationSchema.extend({
   hostelId: objectIdSchema.optional(),
   status: z.enum(STUDENT_STATUSES).optional(),
   q: z.string().trim().max(80).optional(),
+  /** name: A to Z (default); newest: last added first. */
+  sort: z.enum(['name', 'newest']).default('name'),
 });

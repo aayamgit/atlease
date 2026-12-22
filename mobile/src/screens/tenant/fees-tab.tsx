@@ -1,4 +1,4 @@
-import { formatINR, PAYMENT_MODE_LABELS, type StudentAccountDTO, type StudentDetailDTO } from '@atlease/shared';
+import { formatINR, PAYMENT_MODE_LABELS, type InvoiceDTO, type ReceiptDTO, type StudentAccountDTO, type StudentDetailDTO } from '@atlease/shared';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { AppText, EmptyState, ErrorState, LoadingState } from '@/components/ui';
@@ -23,7 +23,22 @@ export function FeesTab({
 
   const acc = account.data;
   const open = acc.invoices.filter((i) => i.status === 'open');
-  const closed = acc.invoices.length - open.length;
+  // Bills and payments together, the newest on top.
+  const timeline: Array<{ type: 'payment'; at: string; receipt: ReceiptDTO } | { type: 'bill'; at: string; invoice: InvoiceDTO }> = [
+    ...acc.payments.map((receipt) => ({ type: 'payment' as const, at: receipt.paidAt, receipt })),
+    ...acc.invoices.map((invoice) => ({ type: 'bill' as const, at: invoice.createdAt, invoice })),
+  ].sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
+
+  const billPill = (inv: InvoiceDTO) =>
+    inv.status === 'void'
+      ? { label: 'Cancelled', fg: theme.textSecondary, bg: theme.surfaceMuted }
+      : inv.balance <= 0
+        ? { label: 'Paid', fg: theme.success, bg: theme.successSoft }
+        : inv.paid > 0
+          ? { label: `${formatINR(inv.balance)} left`, fg: theme.warning, bg: theme.warningSoft }
+          : inv.overdue
+            ? { label: 'Overdue', fg: theme.danger, bg: theme.dangerSoft }
+            : { label: 'Unpaid', fg: theme.warning, bg: theme.warningSoft };
 
   return (
     <>
@@ -72,40 +87,69 @@ export function FeesTab({
         ))}
       </Panel>
 
-      {acc.payments.length > 0 ? (
-        <>
-          <AppText variant="heading" style={[styles.sectionTitle, { color: NAVY }]}>
-            Payments received
-          </AppText>
-          <Panel>
-            {acc.payments.slice(0, 10).map((r, i) => (
-              <IconRow
-                key={r.id}
-                first={i === 0}
-                icon={sym('checkmark.circle', 'check_circle')}
-                onPress={() => router.push(`${base}/receipt/${r.id}`)}
-                right={
-                  r.status === 'void' ? (
+      <View style={styles.sectionHead}>
+        <AppText variant="heading" style={[styles.sectionTitle, { color: NAVY }]}>
+          All transactions
+        </AppText>
+        <AppText variant="caption" color="textSecondary">
+          Newest first
+        </AppText>
+      </View>
+      <Panel>
+        {timeline.length === 0 ? <AppText color="textSecondary">No bills or payments yet.</AppText> : null}
+        {timeline.map((t, i) =>
+          t.type === 'payment' ? (
+            <IconRow
+              key={`p-${t.receipt.id}`}
+              first={i === 0}
+              icon={sym('arrow.down.circle.fill', 'south_west')}
+              onPress={() => router.push(`${base}/receipt/${t.receipt.id}`)}
+              right={
+                <View style={styles.rightCol}>
+                  <AppText variant="subheading" style={{ color: t.receipt.status === 'void' ? theme.textSecondary : theme.success }}>
+                    {t.receipt.status === 'void' ? '' : '+ '}
+                    {formatINR(t.receipt.amount)}
+                  </AppText>
+                  {t.receipt.status === 'void' ? (
                     <Pill label="Cancelled" fg={theme.danger} bg={theme.dangerSoft} />
                   ) : (
-                    <Pill label={formatINR(r.amount)} fg={theme.success} bg={theme.successSoft} />
-                  )
-                }>
-                <AppText variant="subheading">{PAYMENT_MODE_LABELS[r.mode]}</AppText>
-                <AppText variant="caption" color="textSecondary">
-                  {r.receiptNumber} · {dayLabel(r.paidAt)}
-                </AppText>
-              </IconRow>
-            ))}
-          </Panel>
-        </>
-      ) : null}
-
-      {closed > 0 ? (
-        <AppText variant="caption" color="textSecondary">
-          {closed} paid or cancelled bill{closed === 1 ? '' : 's'} not shown.
-        </AppText>
-      ) : null}
+                    <Pill label="Receipt ›" fg={NAVY} bg={theme.primarySoft} />
+                  )}
+                </View>
+              }>
+              <AppText variant="subheading">Paid · {PAYMENT_MODE_LABELS[t.receipt.mode]}</AppText>
+              <AppText variant="caption" color="textSecondary">
+                {[
+                  dayLabel(t.receipt.paidAt),
+                  t.receipt.receiptNumber,
+                  t.receipt.collectedBy?.name ? `to ${t.receipt.collectedBy.name}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </AppText>
+            </IconRow>
+          ) : (
+            <IconRow
+              key={`i-${t.invoice.id}`}
+              first={i === 0}
+              icon={sym('doc.text', 'receipt_long')}
+              onPress={() => router.push(`${base}/invoice/${t.invoice.id}`)}
+              right={
+                <View style={styles.rightCol}>
+                  <AppText variant="subheading" style={{ color: NAVY }}>
+                    {formatINR(t.invoice.total)}
+                  </AppText>
+                  <Pill {...billPill(t.invoice)} />
+                </View>
+              }>
+              <AppText variant="subheading">{invoiceTitle(t.invoice)}</AppText>
+              <AppText variant="caption" color="textSecondary">
+                Bill · {dayLabel(t.invoice.issueDate)} · {t.invoice.number}
+              </AppText>
+            </IconRow>
+          ),
+        )}
+      </Panel>
 
       <View style={[styles.info, { backgroundColor: theme.surface }]}>
         <IconRow first icon={sym('info.circle', 'info')}>
@@ -123,5 +167,6 @@ const styles = StyleSheet.create({
   figures: { flexDirection: 'row', gap: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.md, marginTop: Spacing.xs },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 19 },
+  rightCol: { alignItems: 'flex-end', gap: 4 },
   info: { borderRadius: 16, paddingHorizontal: Spacing.lg, opacity: 0.95 },
 });
