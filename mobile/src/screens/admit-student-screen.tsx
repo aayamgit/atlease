@@ -195,21 +195,33 @@ export default function AdmitStudentScreen() {
     }
   };
 
-  const nextStep = () => {
-    if (formStep === 0) {
-      const found: Record<string, string> = {};
-      if (name.trim().length < 2) found.name = 'Enter the tenant’s name';
-      if (!normalizePhone(phone)) found.phone = 'Enter a valid 10-digit mobile number';
-      if (!admissionDate) found.admissionDate = 'Enter the date as DD/MM/YYYY';
-      if (!rentPaise) found.monthlyRent = 'Enter the rent';
-      setErrors(found);
-      if (Object.keys(found).length > 0) {
-        setError('Please fill in the highlighted fields.');
-        return;
-      }
+  /** Name, number, date and rent are filled in correctly; marks what is not. */
+  const firstStepOk = () => {
+    const found: Record<string, string> = {};
+    if (name.trim().length < 2) found.name = 'Enter the tenant’s name';
+    if (!normalizePhone(phone)) found.phone = 'Enter a valid 10-digit mobile number';
+    if (!admissionDate) found.admissionDate = 'Enter the date as DD/MM/YYYY';
+    if (!rentPaise) found.monthlyRent = 'Enter the rent';
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
+      setError('Please fill in the highlighted fields.');
+      return false;
     }
     setError(null);
+    return true;
+  };
+
+  const nextStep = () => {
+    if (formStep === 0 && !firstStepOk()) return;
+    setError(null);
     setFormStep((s) => Math.min(s + 1, lastStep));
+  };
+
+  /** "Fill form here": name and money are already on screen, so go straight to the next page. */
+  const startFullForm = () => {
+    if (!firstStepOk()) return;
+    setFullForm(true);
+    setFormStep(1);
   };
 
   // Field errors come back as "student.name" from admissions and "name" from links.
@@ -219,6 +231,7 @@ export default function AdmitStudentScreen() {
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen
         edges={['left', 'right']}
+        scrollKey={fullForm ? formStep : -1}
         footer={
           <Row gap={Spacing.md}>
             {fullForm ? (
@@ -240,11 +253,7 @@ export default function AdmitStudentScreen() {
                 <Button
                   title="Fill form here"
                   variant="secondary"
-                  onPress={() => {
-                    setFullForm(true);
-                    setFormStep(0);
-                    setError(null);
-                  }}
+                  onPress={startFullForm}
                   style={styles.flex}
                 />
                 <Button title="Send form link" onPress={() => void sendLink()} loading={saving} style={styles.flex} />

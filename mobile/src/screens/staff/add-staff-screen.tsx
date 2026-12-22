@@ -154,6 +154,7 @@ export default function AddStaffScreen() {
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen
         edges={['left', 'right']}
+        scrollKey={step}
         footer={
           <Row gap={Spacing.md}>
             {step > 0 ? <Button title="Back" variant="secondary" onPress={() => setStep((s) => s - 1)} style={styles.flex} /> : null}

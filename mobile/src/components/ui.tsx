@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -62,6 +62,8 @@ interface ScreenProps {
   headerRight?: ReactNode;
   /** Floating "+ Add …" buttons at the bottom centre of the screen. */
   addButtons?: ReadonlyArray<{ label: string; onPress: () => void }> | undefined;
+  /** When this changes (e.g. the step of a form), the page scrolls back to the top. */
+  scrollKey?: string | number;
 }
 
 export function Screen({
@@ -75,9 +77,14 @@ export function Screen({
   back,
   headerRight,
   addButtons = [],
+  scrollKey,
 }: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    scroller.current?.scrollTo({ y: 0, animated: false });
+  }, [scrollKey]);
   const withHeader = edges.includes('top');
   // The bottom inset (Android's navigation buttons, the iPhone home bar) is added by hand, so a
   // footer button always sits above it and its background still reaches the screen edge.
@@ -85,6 +92,7 @@ export function Screen({
     <SafeAreaView edges={edges.filter((e) => e === 'left' || e === 'right')} style={[styles.flex, { backgroundColor: theme.background }]}>
       {withHeader ? <AppHeader title={title} subtitle={subtitle} back={back} right={headerRight} /> : null}
       <ScrollView
+        ref={scroller}
         contentContainerStyle={[
           styles.screenContent,
           !footer && { paddingBottom: insets.bottom },
