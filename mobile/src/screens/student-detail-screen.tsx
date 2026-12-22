@@ -3,6 +3,7 @@ import {
   formatPhone,
   RESIDENT_STUDENT_STATUSES,
   todayISO,
+  type GuardianRelation,
   type StudentStatus,
 } from '@atlease/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -21,6 +22,15 @@ import { STUDENT_STATUS_LABEL } from './students-screen';
 
 const RESIDENT: readonly StudentStatus[] = RESIDENT_STUDENT_STATUSES;
 const call = (phone: string) => void Linking.openURL(`tel:${phone}`);
+const RELATION_LABEL: Record<GuardianRelation, string> = {
+  father: 'Father',
+  mother: 'Mother',
+  guardian: 'Guardian',
+  sibling: 'Brother / sister',
+  spouse: 'Spouse',
+  other: 'Other',
+  local_guardian: 'Local guardian',
+};
 
 export default function StudentDetailScreen() {
   const { studentId = '' } = useLocalSearchParams<{ studentId: string }>();
@@ -92,11 +102,12 @@ export default function StudentDetailScreen() {
       {student.guardians.length > 0 ? (
         <Card>
           <AppText variant="subheading">Parent / guardian</AppText>
-          {student.guardians.map((g) => (
+          {student.guardians.map((g, i) => (
             <ListRow
-              key={g.phone}
+              // The same number can be given for two people, so it cannot be the key.
+              key={`${i}-${g.relation}`}
               title={g.name}
-              subtitle={`${g.relation} · ${formatPhone(g.phone)}`}
+              subtitle={[RELATION_LABEL[g.relation], formatPhone(g.phone), g.altPhone ? formatPhone(g.altPhone) : null].filter(Boolean).join(' · ')}
               right={<Button title="Call" variant="ghost" onPress={() => call(g.phone)} />}
             />
           ))}
