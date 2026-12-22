@@ -1,5 +1,7 @@
 import type {
   DashboardSummaryDTO,
+  ExpensesMonthDTO,
+  StaffDTO,
   FloorDTO,
   HostelSummaryDTO,
   PaginatedResponse,
@@ -59,3 +61,24 @@ export const useStudent = (studentId: string) =>
 
 export const useMyHome = () =>
   useQuery({ queryKey: queryKeys.myHome, queryFn: () => api.get<StudentHomeDTO>('/v1/my/home') });
+
+/* ------------------------------ staff & expenses ----------------------------- */
+
+export const staffKeys = {
+  list: ['staff'] as const,
+  one: (staffId: string) => ['staff', staffId] as const,
+  expenses: (month: string) => ['expenses', month] as const,
+};
+
+/** Staff of the business (the owner is left out). */
+export const useStaffList = () =>
+  useQuery({
+    queryKey: staffKeys.list,
+    queryFn: async () => (await api.get<StaffDTO[]>('/v1/staff')).filter((s) => s.role !== 'owner'),
+  });
+
+export const useStaffMember = (staffId: string) =>
+  useQuery({ queryKey: staffKeys.one(staffId), queryFn: () => api.get<StaffDTO>(`/v1/staff/${staffId}`) });
+
+export const useExpenses = (month: string) =>
+  useQuery({ queryKey: staffKeys.expenses(month), queryFn: () => api.get<ExpensesMonthDTO>(`/v1/expenses?month=${month}`) });

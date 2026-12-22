@@ -67,6 +67,9 @@ export default function StudentDetailScreen() {
         <AppText color="textSecondary">
           {[student.bedLabel, student.hostel?.name].filter(Boolean).join(' · ') || 'No bed right now'}
         </AppText>
+        <AppText variant="label" color={student.memberCode ? 'primary' : 'textSecondary'}>
+          {student.memberCode ? `Member ID: ${student.memberCode}` : 'Member ID comes after the first payment'}
+        </AppText>
         <Button title={`Call ${formatPhone(student.phone)}`} variant="secondary" onPress={() => call(student.phone)} />
       </Card>
 

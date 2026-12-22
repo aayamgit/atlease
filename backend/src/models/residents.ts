@@ -54,6 +54,8 @@ const studentSchema = new Schema(
     userId: { type: ObjectId, ref: 'User' },
     name: { type: String, required: true, trim: true },
     phone: { type: String, required: true },
+    /** Member ID like "ASYN00001", given at the first payment. */
+    memberCode: { type: String, default: null },
     email: { type: String, trim: true, lowercase: true },
     dob: { type: String },
     gender: { type: String, enum: GENDERS, required: true },
@@ -86,6 +88,10 @@ const studentSchema = new Schema(
 );
 studentSchema.index({ organizationId: 1, phone: 1 }, { unique: true });
 studentSchema.index({ organizationId: 1, hostelId: 1, status: 1 });
+studentSchema.index(
+  { organizationId: 1, memberCode: 1 },
+  { unique: true, partialFilterExpression: { memberCode: { $type: 'string' } } },
+);
 export type StudentRecord = InferSchemaType<typeof studentSchema> & { _id: Types.ObjectId };
 export type StudentDoc = HydratedDocument<InferSchemaType<typeof studentSchema>>;
 export const Student = model('Student', studentSchema);

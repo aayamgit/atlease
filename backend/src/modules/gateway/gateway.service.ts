@@ -16,6 +16,7 @@ import { logger } from '../../lib/logger';
 import { GatewayConfig, GatewayOrder, Invoice, Payment, type GatewayOrderDoc } from '../../models/finance';
 import { Student } from '../../models/residents';
 import { allocate } from '../billing/ledger';
+import { assignMemberCode } from '../billing/member-code';
 import { nextDocumentNumber } from '../billing/numbering';
 import { getReceiptDTO } from '../billing/queries';
 import {
@@ -192,6 +193,7 @@ async function recordGatewayPayment(order: GatewayOrderDoc, cfPayment: CashfreeP
         // The invoices the student chose are paid first; anything extra becomes advance.
         await allocate(payment, order.invoiceIds.map((id) => idOf(id)), session);
         await payment.save({ session });
+        await assignMemberCode(order.studentId, order.hostelId, session);
         return idOf(payment._id);
       });
     } catch (err) {

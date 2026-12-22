@@ -50,6 +50,7 @@ export function toStudentListItemDTO(s: StudentLean, ctx: ListContext): StudentL
     id: idOf(s._id),
     name: s.name,
     phone: s.phone,
+    memberCode: s.memberCode ?? null,
     gender: s.gender,
     status: s.status,
     photoUrl: s.photoUrl ?? null,

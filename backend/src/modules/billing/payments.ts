@@ -14,6 +14,7 @@ import { CautionEntry, Invoice, Payment } from '../../models/finance';
 import { Stay, Student } from '../../models/residents';
 import { createInvoice } from './invoices';
 import { allocate, applyCredit, recalcInvoice } from './ledger';
+import { assignMemberCode } from './member-code';
 import { nextDocumentNumber } from './numbering';
 import { getInvoiceDTO, getReceiptDTO } from './queries';
 
@@ -56,6 +57,7 @@ export async function collectPayment(
     });
     await allocate(payment, input.invoiceIds ?? [], session);
     await payment.save({ session });
+    await assignMemberCode(student._id, student.hostelId, session);
     return idOf(payment._id);
   });
   return getReceiptDTO(m.organizationId, paymentId);

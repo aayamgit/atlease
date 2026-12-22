@@ -1,4 +1,4 @@
-import type { HostelDTO, HostelPhotoCategory, StudentDocumentKind } from '@atlease/shared';
+import type { HostelDTO, HostelPhotoCategory, StaffDocumentKind, StudentDocumentKind } from '@atlease/shared';
 import { api, getAccessToken } from './api';
 import { API_URL } from './config';
 
@@ -90,6 +90,12 @@ export async function uploadHostelPhotos(
 export async function uploadStudentDocument(studentId: string, kind: StudentDocumentKind, uri: string) {
   const small = await shrink(uri);
   return api.upload(`/v1/students/${studentId}/documents?kind=${kind}`, small, 'image/jpeg');
+}
+
+/** Uploads a staff member's photo or Aadhaar (compressed). */
+export async function uploadStaffDocument(staffId: string, kind: StaffDocumentKind, uri: string) {
+  const small = await shrink(uri);
+  return api.upload(`/v1/staff/${staffId}/documents?kind=${kind}`, small, 'image/jpeg');
 }
 
 /** Image source for a stored hostel photo (the API streams it to signed-in users). */

@@ -12,10 +12,11 @@ export const ROLES = [
   'security',
   'student',
   'guardian',
+  'support',
 ] as const;
 export type Role = (typeof ROLES)[number];
 
-export const STAFF_ROLES = ['manager', 'warden', 'accountant', 'mess_staff', 'security'] as const;
+export const STAFF_ROLES = ['manager', 'warden', 'accountant', 'mess_staff', 'security', 'support'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -27,6 +28,33 @@ export const ROLE_LABELS: Record<Role, string> = {
   security: 'Security',
   student: 'Student',
   guardian: 'Parent / Guardian',
+  support: 'Support staff',
+};
+
+/** Job titles for staff. Each comes with the app role it usually needs. */
+export const STAFF_DESIGNATIONS = [
+  'Hostel warden',
+  'Manager',
+  'Sweeper',
+  'Cleaning staff',
+  'Cook',
+  'Helper',
+  'Office boy',
+  'Security guard',
+  'Other',
+] as const;
+export type StaffDesignation = (typeof STAFF_DESIGNATIONS)[number];
+
+export const DESIGNATION_ROLES: Record<StaffDesignation, StaffRole> = {
+  'Hostel warden': 'warden',
+  Manager: 'manager',
+  Sweeper: 'support',
+  'Cleaning staff': 'support',
+  Cook: 'mess_staff',
+  Helper: 'support',
+  'Office boy': 'support',
+  'Security guard': 'security',
+  Other: 'support',
 };
 
 export const MEMBERSHIP_STATUSES = ['active', 'suspended', 'archived'] as const;
@@ -121,6 +149,79 @@ export const INSTITUTION_DETAIL_LABELS: Record<InstitutionType, string | null> =
   college: 'Degree',
   office: 'Designation',
   other: null,
+};
+
+/* ---------------------------------- mess ---------------------------------- */
+
+export const MEALS = ['breakfast', 'lunch', 'snacks', 'dinner'] as const;
+export type Meal = (typeof MEALS)[number];
+export const MEAL_LABELS: Record<Meal, string> = { breakfast: 'Breakfast', lunch: 'Lunch', snacks: 'Snacks', dinner: 'Dinner' };
+
+/** Days of the week, Monday first, for the weekly menu. */
+export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+export const WEEKDAY_LABELS: Record<Weekday, string> = {
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday',
+  sun: 'Sunday',
+};
+
+/* ------------------------------- in and out ------------------------------- */
+
+export const MOVEMENT_TYPES = ['out', 'in'] as const;
+export type MovementType = (typeof MOVEMENT_TYPES)[number];
+
+/** Night roll call. */
+export const NIGHT_STATUSES = ['present', 'absent', 'leave'] as const;
+export type NightStatus = (typeof NIGHT_STATUSES)[number];
+export const NIGHT_STATUS_LABELS: Record<NightStatus, string> = { present: 'Present', absent: 'Absent', leave: 'On leave' };
+
+/* -------------------------------- expenses -------------------------------- */
+
+/**
+ * What money was spent on. `salary_advance` is money given to a staff member during the month;
+ * it counts towards that month's salary, so less is left to pay at the month's end.
+ */
+export const EXPENSE_CATEGORIES = [
+  'salary',
+  'salary_advance',
+  'electricity',
+  'water',
+  'groceries',
+  'maintenance',
+  'rent',
+  'internet',
+  'cleaning',
+  'other',
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
+  salary: 'Salary',
+  salary_advance: 'Salary advance',
+  electricity: 'Electricity',
+  water: 'Water',
+  groceries: 'Groceries / mess',
+  maintenance: 'Repairs & maintenance',
+  rent: 'Building rent',
+  internet: 'Internet',
+  cleaning: 'Cleaning',
+  other: 'Other',
+};
+
+/** Categories that are paid to a staff member and count towards their salary. */
+export const SALARY_EXPENSE_CATEGORIES = ['salary', 'salary_advance'] as const;
+
+/** Photos and papers kept for a staff member. */
+export const STAFF_DOCUMENT_KINDS = ['staff_photo', 'staff_id_proof'] as const;
+export type StaffDocumentKind = (typeof STAFF_DOCUMENT_KINDS)[number];
+export const STAFF_DOCUMENT_LABELS: Record<StaffDocumentKind, string> = {
+  staff_photo: 'Photo',
+  staff_id_proof: 'Aadhaar card',
 };
 
 /** Photos and papers a tenant adds to their admission form. */

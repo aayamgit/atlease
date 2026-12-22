@@ -73,7 +73,7 @@ export default function StudentsScreen() {
             <ListRow
               key={s.id}
               title={s.name}
-              subtitle={[s.bedLabel, s.hostel?.name, s.institutionName].filter(Boolean).join(' · ') || s.phone}
+              subtitle={[s.memberCode, s.bedLabel, s.hostel?.name, s.institutionName].filter(Boolean).join(' · ') || s.phone}
               right={<Badge label={STUDENT_STATUS_LABEL[s.status]} tone={STUDENT_STATUS_TONE[s.status]} />}
               onPress={() => router.push(`${base}/student/${s.id}`)}
             />

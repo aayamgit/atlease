@@ -115,11 +115,12 @@ export default function DashboardScreen() {
     { key: 'rooms', label: 'Room / Bed', icon: icon('bed.double', 'bed'), tint: TINT.blue, permission: 'hostel.read', run: 'rooms' },
     { key: 'tenants', label: 'Tenants', icon: icon('person.2', 'group'), tint: TINT.green, permission: 'student.read', run: `${base}/students` },
     { key: 'payments', label: 'Payments', icon: icon('creditcard', 'credit_card'), tint: TINT.peach, permission: 'payment.read', run: `${base}/collections` },
-    { key: 'staff', label: 'Staff', icon: icon('person.3', 'groups'), tint: TINT.purple, permission: 'staff.read', run: null },
-    { key: 'expense', label: 'Add Expense', icon: icon('doc.text', 'receipt_long'), tint: TINT.peach, permission: 'expense.manage', run: null },
+    { key: 'staff', label: 'Staff', icon: icon('person.3', 'groups'), tint: TINT.purple, permission: 'staff.read', run: base === '/owner' ? '/owner/staff' : null },
+    { key: 'expense', label: 'Expenses', icon: icon('doc.text', 'receipt_long'), tint: TINT.peach, permission: 'expense.manage', run: base === '/owner' ? '/owner/expenses' : null },
     { key: 'complaints', label: 'Complaints', icon: icon('exclamationmark.bubble', 'feedback'), tint: TINT.blue, permission: 'complaint.manage', run: base === '/staff' ? '/staff/complaints' : null },
     { key: 'message', label: 'Send message', icon: icon('bubble.left.and.bubble.right', 'campaign'), tint: TINT.green, permission: 'call.send', run: base === '/staff' ? '/staff/calls' : null },
-    { key: 'deposits', label: 'Deposits / Caution', icon: icon('lock.shield', 'savings'), tint: TINT.purple, permission: 'caution.manage', run: null },
+    { key: 'mess', label: 'Mess management', icon: icon('fork.knife', 'restaurant'), tint: TINT.purple, permission: 'mess.manage', run: `${base}/mess` },
+    { key: 'inout', label: 'In / Out', icon: icon('arrow.left.arrow.right', 'swap_horiz'), tint: TINT.blue, permission: 'attendance.manage', run: `${base}/in-out` },
   ];
 
   const openForHostel = (action: HostelAction, id: string) => {

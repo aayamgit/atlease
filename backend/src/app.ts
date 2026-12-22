@@ -17,6 +17,7 @@ import { hostelsRouter } from './modules/hostels/hostels.routes';
 import { organizationRouter } from './modules/organization/organization.routes';
 import { platformRouter } from './modules/platform/platform.routes';
 import { publicInvitesRouter } from './modules/invites/invites.routes';
+import { expensesRouter } from './modules/expenses/expenses.routes';
 import { staffRouter } from './modules/staff/staff.routes';
 import { studentSelfRouter, studentsRouter } from './modules/students/students.routes';
 
@@ -36,6 +37,7 @@ function v1Router(): Router {
   org.use('/hostels', hostelsRouter);
   org.use('/students', studentsRouter);
   org.use('/staff', staffRouter);
+  org.use('/expenses', expensesRouter);
   org.use('/my', studentSelfRouter);
   org.use(billingRouter);
   org.use(gatewayRouter);

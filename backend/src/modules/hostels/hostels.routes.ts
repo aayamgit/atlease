@@ -28,6 +28,7 @@ import { requirePermission } from '../../middleware/auth';
 import { getHostel, loadHostel } from '../../middleware/hostel-scope';
 import { Floor, Hostel, Room } from '../../models/property';
 import { admissionsRouter } from '../students/students.routes';
+import { dailyRouter } from '../daily/daily.routes';
 import { hostelInvitesRouter } from '../invites/invites.routes';
 import { toFloorDTO, toHostelDTO } from './hostels.dto';
 import {
@@ -79,6 +80,7 @@ const hostelRouter = Router({ mergeParams: true });
 hostelRouter.use(loadHostel);
 hostelRouter.use('/admissions', admissionsRouter);
 hostelRouter.use('/invites', hostelInvitesRouter);
+hostelRouter.use(dailyRouter);
 hostelsRouter.use('/:hostelId', hostelRouter);
 
 hostelRouter.get('/', requirePermission('hostel.read'), async (_req, res) => {

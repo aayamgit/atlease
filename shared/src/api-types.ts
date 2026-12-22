@@ -19,8 +19,14 @@ import type {
   HostelAccess,
   HostelCategory,
   HostelPhotoCategory,
+  ExpenseCategory,
+  Meal,
+  MovementType,
+  NightStatus,
+  Weekday,
   InstitutionType,
   InviteStatus,
+  StaffDocumentKind,
   HostelStatus,
   IdProofType,
   LateFeeMode,
@@ -369,6 +375,56 @@ export interface StaffDTO {
   revokedPermissions: Permission[];
   permissions: Permission[];
   createdAt: string;
+  /** Personal details and pay; null for the owner and for staff added before profiles existed. */
+  profile: StaffProfileDTO | null;
+  /** This month's salary: what was already given and what is left to pay. */
+  salary: StaffSalaryDTO;
+}
+
+export interface StaffProfileDTO {
+  designation: string | null;
+  gender: Gender | null;
+  dob: string | null;
+  address: string | null;
+  emergencyPhone: string | null;
+  monthlySalary: number;
+  joiningDate: string | null;
+  documents: Array<{ id: string; kind: StaffDocumentKind; contentType: string; path: string }>;
+}
+
+export interface StaffSalaryDTO {
+  /** "YYYY-MM" */
+  month: string;
+  salary: number;
+  /** Advances given during the month. */
+  advances: number;
+  /** Salary paid for the month (besides advances). */
+  paid: number;
+  /** Left to pay: salary - advances - paid, never below 0. */
+  due: number;
+}
+
+export interface ExpenseDTO {
+  id: string;
+  category: ExpenseCategory;
+  amount: number;
+  /** "YYYY-MM-DD" */
+  date: string;
+  hostel: { id: string; name: string } | null;
+  staff: { id: string; name: string | null } | null;
+  note: string | null;
+  createdAt: string;
+}
+
+/** One month of spending: what was paid, by category, and the salaries still to pay. */
+export interface ExpensesMonthDTO {
+  month: string;
+  /** Money actually paid out this month. */
+  total: number;
+  byCategory: Partial<Record<ExpenseCategory, number>>;
+  /** Salaries left to pay for the month, across all staff. */
+  salaryDue: number;
+  expenses: ExpenseDTO[];
 }
 
 export interface GuardianDTO {
@@ -384,6 +440,8 @@ export interface StudentListItemDTO {
   id: string;
   name: string;
   phone: string;
+  /** Member ID like "ASYN00001", given once the tenant has paid. */
+  memberCode: string | null;
   gender: Gender;
   status: StudentStatus;
   photoUrl: string | null;
@@ -533,4 +591,55 @@ export interface PublicInviteDTO {
   expiresAt: string;
   /** Which papers the tenant has uploaded so far. */
   documents: StudentDocumentKind[];
+}
+
+/* ------------------------------- mess, in / out ------------------------------- */
+
+/** A tenant on a daily list (meals, in / out, roll call). */
+export interface DailyTenantDTO {
+  id: string;
+  name: string;
+  bedLabel: string | null;
+}
+
+export interface MessMenuDTO {
+  hostelId: string;
+  days: Partial<Record<Weekday, Partial<Record<Meal, string>>>>;
+  updatedAt: string | null;
+}
+
+export interface MealAttendanceDTO {
+  date: string;
+  meal: Meal;
+  /** Everyone staying in the hostel, with whether they ate. */
+  tenants: Array<DailyTenantDTO & { ate: boolean }>;
+  count: number;
+  /** Today's menu for this meal, if set. */
+  menu: string | null;
+}
+
+export interface MovementDTO {
+  id: string;
+  student: DailyTenantDTO;
+  type: MovementType;
+  at: string;
+  note: string | null;
+  recordedBy: string | null;
+}
+
+/** Who is in and who is out now, with today's movements. */
+export interface InOutDTO {
+  date: string;
+  tenants: Array<DailyTenantDTO & { out: boolean; lastAt: string | null; outCountToday: number }>;
+  outNow: number;
+  movements: MovementDTO[];
+}
+
+export interface NightAttendanceDTO {
+  date: string;
+  tenants: Array<DailyTenantDTO & { status: NightStatus | null }>;
+  present: number;
+  absent: number;
+  leave: number;
+  unmarked: number;
 }

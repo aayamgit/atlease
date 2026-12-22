@@ -95,6 +95,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ],
   mess_staff: ['hostel.read', 'student.read', 'call.send', 'mess.manage'],
   security: ['hostel.read', 'student.read', 'visitor.manage', 'attendance.manage'],
+  // Sweepers, helpers and the like: on the staff list for pay, with almost nothing to do in the app.
+  support: ['hostel.read'],
   // Students and guardians use their own self-service endpoints, not staff permissions.
   student: [],
   guardian: [],

@@ -100,6 +100,7 @@ export async function listStudents(
     const digits = query.q.replace(/\D/g, '');
     filter.$or = [
       { name: new RegExp(escapeRegex(query.q), 'i') },
+      { memberCode: query.q.trim().toUpperCase() },
       ...(digits.length >= 3 ? [{ phone: new RegExp(escapeRegex(digits)) }] : []),
     ];
   }

@@ -27,11 +27,36 @@ import { billingSetupSchema } from './finance';
 
 const permissionListSchema = z.array(z.enum(PERMISSIONS)).max(PERMISSIONS.length);
 
+/** A staff member's personal details and pay, kept by the business. */
+export const staffProfileSchema = z.object({
+  /** Job title, e.g. "Cook" or "Head warden". The role decides what they can do in the app. */
+  designation: z.string().trim().max(60).optional(),
+  gender: z.enum(GENDERS).optional(),
+  dob: isoDateSchema.optional(),
+  address: z.string().trim().max(300).optional(),
+  emergencyPhone: phoneSchema.optional(),
+  /** Monthly salary in paise. */
+  monthlySalary: paiseSchema.default(0),
+  joiningDate: isoDateSchema.optional(),
+});
+export type StaffProfileInput = z.infer<typeof staffProfileSchema>;
+
+export const updateStaffProfileSchema = z.object({
+  designation: z.string().trim().max(60).optional(),
+  gender: z.enum(GENDERS).optional(),
+  dob: isoDateSchema.optional(),
+  address: z.string().trim().max(300).optional(),
+  emergencyPhone: phoneSchema.optional(),
+  monthlySalary: paiseSchema.optional(),
+  joiningDate: isoDateSchema.optional(),
+});
+
 export const inviteStaffSchema = z
   .object({
     phone: phoneSchema,
     name: nameSchema,
     role: z.enum(STAFF_ROLES),
+    profile: staffProfileSchema.optional(),
     hostelAccess: z.enum(HOSTEL_ACCESS).default('selected'),
     hostelIds: z.array(objectIdSchema).max(500).default([]),
     extraPermissions: permissionListSchema.default([]),

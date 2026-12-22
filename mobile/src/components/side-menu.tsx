@@ -45,6 +45,10 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
     { key: 'hostels', label: 'Hostels', icon: icon('building.2', 'apartment'), href: '/owner/properties', show: isOwner },
     { key: 'tenants', label: 'Tenants', icon: icon('person.2', 'group'), href: `${base}/students`, show: can('student.read') },
     { key: 'payments', label: 'Payments', icon: icon('creditcard', 'credit_card'), href: `${base}/collections`, show: can('payment.read') },
+    { key: 'staff', label: 'Staff', icon: icon('person.3', 'groups'), href: '/owner/staff', show: isOwner },
+    { key: 'expenses', label: 'Expenses', icon: icon('doc.text', 'receipt_long'), href: '/owner/expenses', show: isOwner },
+    { key: 'mess', label: 'Mess', icon: icon('fork.knife', 'restaurant'), href: `${base}/mess`, show: can('mess.manage') },
+    { key: 'inout', label: 'In / Out', icon: icon('arrow.left.arrow.right', 'swap_horiz'), href: `${base}/in-out`, show: can('attendance.manage') },
     { key: 'add', label: 'Add hostel / PG', icon: icon('plus.circle', 'add_business'), href: '/owner/hostel/new', show: isOwner },
     { key: 'pay', label: 'Online payments', icon: icon('creditcard', 'credit_card'), href: '/owner/settings/payments', show: isOwner },
   ];

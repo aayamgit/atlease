@@ -73,6 +73,7 @@ export default function StudentsPage() {
             <thead className="border-b border-slate-200 text-slate-500">
               <tr>
                 <th className="px-5 py-3 font-medium">Name</th>
+                <th className="px-5 py-3 font-medium">Member ID</th>
                 <th className="px-5 py-3 font-medium">Phone</th>
                 <th className="px-5 py-3 font-medium">Hostel</th>
                 <th className="px-5 py-3 font-medium">Bed</th>
@@ -85,6 +86,7 @@ export default function StudentsPage() {
               {list.data?.data.map((s) => (
                 <tr key={s.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-5 py-3 font-medium">{s.name}</td>
+                  <td className="px-5 py-3 font-mono text-xs">{s.memberCode ?? '—'}</td>
                   <td className="px-5 py-3">{formatPhone(s.phone)}</td>
                   <td className="px-5 py-3">{s.hostel?.name ?? '—'}</td>
                   <td className="px-5 py-3">{s.bedLabel ?? '—'}</td>
