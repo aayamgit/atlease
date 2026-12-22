@@ -1,4 +1,5 @@
 import type { HostelDTO, HostelPhotoCategory, StaffDocumentKind, StudentDocumentKind } from '@atlease/shared';
+import { Alert, Linking } from 'react-native';
 import { api, getAccessToken } from './api';
 import { API_URL } from './config';
 
@@ -21,7 +22,26 @@ export class PhotosUnavailableError extends Error {
 const MAX_SIDE = 1280;
 const JPEG_QUALITY = 0.7;
 
-/** Lets the user choose up to `limit` photos from the gallery. Returns local file uris. */
+/** Asks where the photo comes from. Resolves null if the user backs out. */
+function askSource(): Promise<'camera' | 'gallery' | null> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      'Add photo',
+      'Take a new photo or choose one from the gallery.',
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+        { text: 'Gallery', onPress: () => resolve('gallery') },
+        { text: 'Camera', onPress: () => resolve('camera') },
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    );
+  });
+}
+
+/**
+ * Lets the user take a photo with the camera or choose up to `limit` from the gallery.
+ * Returns local file uris (empty if they backed out).
+ */
 export async function pickPhotos(limit: number): Promise<string[]> {
   let ImagePicker: typeof import('expo-image-picker');
   try {
@@ -29,6 +49,29 @@ export async function pickPhotos(limit: number): Promise<string[]> {
   } catch {
     throw new PhotosUnavailableError();
   }
+  const source = await askSource();
+  if (!source) return [];
+
+  if (source === 'camera') {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        'Camera not allowed',
+        'Allow the camera for atLease in your phone settings to take photos.',
+        permission.canAskAgain
+          ? [{ text: 'OK' }]
+          : [
+              { text: 'Not now', style: 'cancel' },
+              { text: 'Open settings', onPress: () => void Linking.openSettings() },
+            ],
+      );
+      return [];
+    }
+    const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
+    if (shot.canceled) return [];
+    return shot.assets.slice(0, 1).map((a) => a.uri);
+  }
+
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsMultipleSelection: limit > 1,
