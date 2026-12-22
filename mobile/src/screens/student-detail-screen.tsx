@@ -16,6 +16,7 @@ import { confirmAction } from '@/lib/confirm';
 import { useStudent } from '@/lib/queries';
 import { useCan } from '@/lib/roles';
 import { StudentFeesCard } from './fees/student-fees-card';
+import { StudentDocumentsCard } from './student-documents-card';
 import { STUDENT_STATUS_LABEL } from './students-screen';
 
 const RESIDENT: readonly StudentStatus[] = RESIDENT_STUDENT_STATUSES;
@@ -25,6 +26,7 @@ export default function StudentDetailScreen() {
   const { studentId = '' } = useLocalSearchParams<{ studentId: string }>();
   const queryClient = useQueryClient();
   const canCheckout = useCan('student.checkout');
+  const canEdit = useCan('student.manage');
   const { data: student, isLoading, error, refetch, isRefetching } = useStudent(studentId);
   const [actionError, setActionError] = useState<string | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
@@ -84,6 +86,8 @@ export default function StudentDetailScreen() {
       ) : null}
 
       <StudentFeesCard studentId={student.id} />
+
+      <StudentDocumentsCard student={student} canEdit={canEdit} />
 
       {student.guardians.length > 0 ? (
         <Card>

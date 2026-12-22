@@ -1,13 +1,15 @@
 import type { HostelDTO, HostelPhotoCategory, StaffDocumentKind, StudentDocumentKind } from '@atlease/shared';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 import { Alert, Linking } from 'react-native';
 import { askPhotoSource } from '@/components/photo-source-sheet';
 import { api, getAccessToken } from './api';
 import { API_URL } from './config';
 
 /**
- * Photo picking, shrinking and uploading. The picker and the resizer are native modules that are
- * only in app builds made after they were added, so they are loaded on first use: an older build
- * gets a clear message instead of a crash.
+ * Photo picking, shrinking and uploading. (The picker and resizer used to be loaded lazily for
+ * app builds without them; every build has them now, and lazy loading broke in development.)
+ * The error stays for screens that still check for it.
  */
 export class PhotosUnavailableError extends Error {
   constructor() {
@@ -28,12 +30,6 @@ const JPEG_QUALITY = 0.7;
  * Returns local file uris (empty if they backed out).
  */
 export async function pickPhotos(limit: number): Promise<string[]> {
-  let ImagePicker: typeof import('expo-image-picker');
-  try {
-    ImagePicker = await import('expo-image-picker');
-  } catch {
-    throw new PhotosUnavailableError();
-  }
   const source = await askPhotoSource();
   if (!source) return [];
 
@@ -70,18 +66,12 @@ export async function pickPhotos(limit: number): Promise<string[]> {
 
 /** Compresses a photo: at most MAX_SIDE pixels on its longest side, saved as JPEG. */
 async function shrink(uri: string): Promise<string> {
-  let manipulator: typeof import('expo-image-manipulator');
-  try {
-    manipulator = await import('expo-image-manipulator');
-  } catch {
-    throw new PhotosUnavailableError();
-  }
-  const context = manipulator.ImageManipulator.manipulate(uri);
+  const context = ImageManipulator.manipulate(uri);
   const original = await context.renderAsync();
   const scale = Math.min(1, MAX_SIDE / Math.max(original.width, original.height));
   if (scale < 1) context.resize({ width: Math.round(original.width * scale) });
   const image = scale < 1 ? await context.renderAsync() : original;
-  const saved = await image.saveAsync({ compress: JPEG_QUALITY, format: manipulator.SaveFormat.JPEG });
+  const saved = await image.saveAsync({ compress: JPEG_QUALITY, format: SaveFormat.JPEG });
   return saved.uri;
 }
 
