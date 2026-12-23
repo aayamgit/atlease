@@ -15,7 +15,7 @@ import { dayLabel } from '@/lib/finance';
 import { hostelPhotoSource } from '@/lib/photos';
 import { useFloors, useHostels, useStudents } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
-import { call, roomAndBed, sym } from './tenant/parts';
+import { bedShort, call, sym } from './tenant/parts';
 
 type Filter = StudentStatus | 'all';
 type Sort = 'name' | 'newest';
@@ -43,8 +43,7 @@ export const STUDENT_STATUS_LABEL: Record<StudentStatus, string> = {
 function TenantCard({ s, onPress }: { s: StudentListItemDTO; onPress: () => void }) {
   const theme = useTheme();
   const tone = toneColors(theme, STUDENT_STATUS_TONE[s.status]);
-  const place = roomAndBed(s.bedLabel);
-  const where = place ? `Room ${place.room} · Bed ${place.bed}` : (s.bedLabel ?? 'No bed');
+  const where = bedShort(s.bedLabel) ?? 'No bed';
   const dates = [
     s.admissionDate ? `Joined ${dayLabel(s.admissionDate)}` : null,
     s.expectedCheckoutDate ? `Out ${dayLabel(s.expectedCheckoutDate)}` : null,

@@ -13,6 +13,7 @@ import { dayLabel, useDues, useTodayPayments } from '@/lib/finance';
 import { useDashboard, useHostels } from '@/lib/queries';
 import { useRoleBase } from '@/lib/roles';
 import { useAuth } from '@/providers/auth-provider';
+import { bedShort } from './tenant/parts';
 
 /** Home keeps the brand's light look in both themes. */
 const C = {
@@ -395,7 +396,7 @@ function BedStat({ value, label, onPress }: { value: string; label: string; onPr
 }
 
 function DueRow({ due, onRemind, base }: { due: DuesItemDTO; onRemind: () => void; base: string }) {
-  const where = due.student.bedLabel ? `Bed ${due.student.bedLabel}` : (due.student.hostel?.name ?? '');
+  const where = due.student.bedLabel ? (bedShort(due.student.bedLabel) ?? '') : (due.student.hostel?.name ?? '');
   return (
     <View style={styles.dueRow}>
       <Pressable accessibilityRole="button" onPress={() => router.push(`${base}/student/${due.student.id}` as Href)} style={styles.dueWho}>

@@ -22,6 +22,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { useCan } from '@/lib/roles';
 import { isoToDmy } from '@/screens/tenant-form';
+import { bedShort } from '../tenant/parts';
 
 type Tab = 'menu' | 'meals';
 type Days = MessMenuDTO['days'];
@@ -273,7 +274,7 @@ function MealsTab({ hostelId, header }: { hostelId: string; header: ReactNode })
                   <AppText variant="subheading">{t.name}</AppText>
                   {t.bedLabel ? (
                     <AppText variant="caption" color="textSecondary">
-                      Bed {t.bedLabel}
+                      {bedShort(t.bedLabel)}
                     </AppText>
                   ) : null}
                 </View>

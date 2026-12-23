@@ -34,6 +34,7 @@ import {
   tenantStepOf,
   type TenantDetails,
 } from '@/screens/tenant-form';
+import { bedShort } from './tenant/parts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -144,7 +145,7 @@ export default function AdmitStudentScreen() {
     const share = () => void Share.share({ message: invite.message }).finally(done);
     Alert.alert(
       'Link ready',
-      `Bed ${invite.bed.label} is reserved for ${invite.name}. Send the form link to ${invite.phone}. It works for ${INVITE_TTL_DAYS} days.`,
+      `Bed ${bedShort(invite.bed.label)} is reserved for ${invite.name}. Send the form link to ${invite.phone}. It works for ${INVITE_TTL_DAYS} days.`,
       [
         { text: 'Share…', onPress: share },
         { text: 'Send SMS', onPress: sms, style: 'default' },

@@ -19,7 +19,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { dayLabel, monthLabel, useDeposits, useMonthlyCollection } from '@/lib/finance';
 import { useHostels } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
-import { sym } from '../tenant/parts';
+import { bedShort, sym } from '../tenant/parts';
 
 const YELLOW = '#FCD34D';
 const GREEN = '#15803D';
@@ -126,13 +126,13 @@ function MonthlyCollection({ hostelId }: { hostelId: string | null }) {
   const openTenant = (id: string) => router.push(`${base}/student/${id}`);
 
   const dueDetail = (d: MonthDueItemDTO) => {
-    const bed = d.student.bedLabel ? `${d.student.bedLabel} · ` : '';
+    const bed = d.student.bedLabel ? `${bedShort(d.student.bedLabel)} · ` : '';
     if (d.earlier === 0) return `${bed}${shortMonth(month)} ${formatINR(d.thisMonth)}`;
     const months = d.months.map((mo) => shortMonth(mo.month)).join(', ');
     return `${bed}${months} · ${formatINR(d.earlier)} from earlier`;
   };
   const paidDetail = (p: MonthPaidItemDTO) =>
-    [p.student.bedLabel, p.paidOn ? `Paid ${dayLabel(p.paidOn.slice(0, 10))}` : null].filter(Boolean).join(' · ');
+    [bedShort(p.student.bedLabel), p.paidOn ? `Paid ${dayLabel(p.paidOn.slice(0, 10))}` : null].filter(Boolean).join(' · ');
 
   return (
     <View style={styles.section}>
@@ -291,7 +291,7 @@ function Deposits({ hostelId }: { hostelId: string | null }) {
             <TenantRow
               key={d.student.id}
               student={d.student}
-              detail={d.student.bedLabel ?? (d.student.status === 'checked_out' ? 'Checked out' : 'No bed')}
+              detail={bedShort(d.student.bedLabel) ?? (d.student.status === 'checked_out' ? 'Checked out' : 'No bed')}
               amount={d.amount}
               amountColor={color}
               onPress={() => router.push(`${base}/student/${d.student.id}`)}

@@ -2,6 +2,7 @@ import { formatINR } from '@atlease/shared';
 import { Linking } from 'react-native';
 import { AppText, Button, Card, ErrorState, ListRow, LoadingState, Screen } from '@/components/ui';
 import { useMyHome } from '@/lib/queries';
+import { bedShort } from './tenant/parts';
 
 export default function StudentHomeScreen() {
   const { data, isLoading, error, refetch, isRefetching } = useMyHome();
@@ -20,7 +21,7 @@ export default function StudentHomeScreen() {
               <AppText variant="caption" color="textSecondary">
                 Your bed
               </AppText>
-              <AppText variant="heading">{data.bed.label}</AppText>
+              <AppText variant="heading">{bedShort(data.bed.label)}</AppText>
               <AppText color="textSecondary">
                 Room {data.bed.roomNumber} · {data.bed.floorName}
               </AppText>

@@ -22,6 +22,13 @@ export function roomAndBed(label: string | null): { room: string; bed: string } 
   return { room: parts.slice(1).join('-'), bed };
 }
 
+/** "ASYN-101-A" → "101-A": the room and bed without the hostel code, for lists and cards. */
+export function bedShort(label: string | null | undefined): string | null {
+  if (!label) return null;
+  const parts = label.split('-');
+  return parts.length >= 3 ? parts.slice(1).join('-') : label;
+}
+
 /** A white rounded card with an optional navy heading and something on its right. */
 export function Panel({ title, right, children }: { title?: string; right?: ReactNode; children: ReactNode }) {
   const theme = useTheme();

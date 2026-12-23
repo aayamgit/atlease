@@ -19,7 +19,7 @@ import { STUDENT_STATUS_LABEL } from './students-screen';
 import { DocumentsTab } from './tenant/documents-tab';
 import { FeesTab } from './tenant/fees-tab';
 import { OverviewTab } from './tenant/overview-tab';
-import { call, NAVY, roomAndBed, sym } from './tenant/parts';
+import { bedShort, call, NAVY, roomAndBed, sym } from './tenant/parts';
 
 const RESIDENT: readonly StudentStatus[] = RESIDENT_STUDENT_STATUSES;
 const YELLOW = '#FCD34D';
@@ -140,7 +140,7 @@ export default function StudentDetailScreen() {
     const isReservation = student.status === 'reserved';
     const ok = await confirmAction(
       isReservation ? 'Cancel reservation?' : 'Check out tenant?',
-      `${student.name} will leave ${student.bedLabel ?? 'the bed'} today and the bed becomes vacant. Their history is kept.`,
+      `${student.name} will leave ${bedShort(student.bedLabel) ?? 'the bed'} today and the bed becomes vacant. Their history is kept.`,
       isReservation ? 'Cancel reservation' : 'Check out',
     );
     if (!ok) return;

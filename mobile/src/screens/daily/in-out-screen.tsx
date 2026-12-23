@@ -18,6 +18,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { isoToDmy } from '@/screens/tenant-form';
+import { bedShort } from '../tenant/parts';
 
 type Tab = 'move' | 'night';
 
@@ -132,7 +133,7 @@ function MovesTab({ hostelId, header }: { hostelId: string; header: ReactNode })
                 <View style={styles.flex}>
                   <AppText variant="subheading">{t.name}</AppText>
                   <AppText variant="caption" color="textSecondary">
-                    {[t.bedLabel ? `Bed ${t.bedLabel}` : null, t.out && t.lastAt ? `Out since ${timeOf(t.lastAt)}` : null, t.outCountToday ? `Went out ${t.outCountToday}× today` : null]
+                    {[t.bedLabel ? bedShort(t.bedLabel) : null, t.out && t.lastAt ? `Out since ${timeOf(t.lastAt)}` : null, t.outCountToday ? `Went out ${t.outCountToday}× today` : null]
                       .filter(Boolean)
                       .join(' · ') || 'Inside'}
                   </AppText>
@@ -309,7 +310,7 @@ function NightTab({ hostelId, header }: { hostelId: string; header: ReactNode })
                 <AppText variant="subheading">{t.name}</AppText>
                 {t.bedLabel ? (
                   <AppText variant="caption" color="textSecondary">
-                    Bed {t.bedLabel}
+                    {bedShort(t.bedLabel)}
                   </AppText>
                 ) : null}
               </View>
