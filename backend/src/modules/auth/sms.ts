@@ -2,16 +2,37 @@ import { env } from '../../config/env';
 import { AppError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 
+/** What goes into a rent reminder SMS. */
+export interface ReminderSms {
+  name: string;
+  amount: string;
+  hostel: string;
+  link: string;
+}
+
 export interface SmsProvider {
   readonly name: string;
   sendOtp(phone: string, code: string): Promise<void>;
+  /** False when no DLT template for reminders is set up: reminders then skip SMS. */
+  readonly canSendReminders: boolean;
+  sendReminder(phone: string, reminder: ReminderSms): Promise<void>;
 }
+
+/** Fills {name}, {amount}, {hostel} and {link} into a reminder template. */
+export const fillReminder = (template: string, r: ReminderSms) =>
+  template.replaceAll('{name}', r.name).replaceAll('{amount}', r.amount).replaceAll('{hostel}', r.hostel).replaceAll('{link}', r.link);
+
+const DEV_REMINDER_TEXT = 'Hi {name}, your rent of Rs {amount} at {hostel} is due. Pay by cash or online: {link} - atLease';
 
 /** Development only: prints the OTP to the API logs instead of sending an SMS. */
 const consoleProvider: SmsProvider = {
   name: 'console',
   async sendOtp(phone, code) {
     logger.warn({ phone }, `[console SMS] OTP for ${phone} is ${code}`);
+  },
+  canSendReminders: true,
+  async sendReminder(phone, reminder) {
+    logger.warn({ phone }, `[console SMS] ${fillReminder(env.SMS_REMINDER_TEMPLATE ?? DEV_REMINDER_TEXT, reminder)}`);
   },
 };
 
@@ -23,6 +44,9 @@ export interface SmsGatewayHubConfig {
   templateId: string;
   /** DLT-registered text with "{otp}" where the code goes. */
   template: string;
+  /** DLT-registered reminder text and its template id, when set up. */
+  reminderTemplate?: string | undefined;
+  reminderTemplateId?: string | undefined;
   channel: string;
   route?: string | undefined;
 }
@@ -32,38 +56,44 @@ export interface SmsGatewayHubConfig {
  * template for the sender ID, so the message is built from the registered template.
  */
 export function smsGatewayHubProvider(config: SmsGatewayHubConfig): SmsProvider {
+  const send = async (phone: string, text: string, templateId: string, what: string) => {
+    const params = new URLSearchParams({
+      APIKey: config.apiKey,
+      senderid: config.senderId,
+      channel: config.channel,
+      DCS: '0',
+      flashsms: '0',
+      // Their API wants the number with country code and no "+": 91XXXXXXXXXX.
+      number: phone.replace(/^\+/, ''),
+      text,
+      EntityId: config.entityId,
+      dlttemplateid: templateId,
+      ...(config.route ? { route: config.route } : {}),
+    });
+    type HubResponse = { ErrorCode?: string; ErrorMessage?: string; JobId?: string };
+    let body: HubResponse | null = null;
+    try {
+      const res = await fetch(`${config.apiUrl}?${params.toString()}`, { signal: AbortSignal.timeout(30_000) });
+      body = (await res.json().catch(() => null)) as HubResponse | null;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      logger.error({ err, phone }, 'SMSGatewayHub request failed');
+      throw new AppError(502, 'SMS_FAILED', `Could not send the ${what} SMS. Please try again.`);
+    }
+    const ok = body?.ErrorCode === '000' || body?.ErrorCode === '0';
+    if (!ok) {
+      logger.error({ phone, errorCode: body?.ErrorCode, errorMessage: body?.ErrorMessage }, `SMSGatewayHub rejected the ${what} SMS`);
+      throw new AppError(502, 'SMS_FAILED', `Could not send the ${what} SMS. Please try again.`);
+    }
+    logger.info({ phone, jobId: body?.JobId }, `${what} SMS sent`);
+  };
   return {
     name: 'smsgatewayhub',
-    async sendOtp(phone, code) {
-      const params = new URLSearchParams({
-        APIKey: config.apiKey,
-        senderid: config.senderId,
-        channel: config.channel,
-        DCS: '0',
-        flashsms: '0',
-        // Their API wants the number with country code and no "+": 91XXXXXXXXXX.
-        number: phone.replace(/^\+/, ''),
-        text: config.template.replaceAll('{otp}', code),
-        EntityId: config.entityId,
-        dlttemplateid: config.templateId,
-        ...(config.route ? { route: config.route } : {}),
-      });
-      type HubResponse = { ErrorCode?: string; ErrorMessage?: string; JobId?: string };
-      let body: HubResponse | null = null;
-      try {
-        const res = await fetch(`${config.apiUrl}?${params.toString()}`, { signal: AbortSignal.timeout(30_000) });
-        body = (await res.json().catch(() => null)) as HubResponse | null;
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      } catch (err) {
-        logger.error({ err, phone }, 'SMSGatewayHub request failed');
-        throw new AppError(502, 'SMS_FAILED', 'Could not send the OTP SMS. Please try again.');
-      }
-      const ok = body?.ErrorCode === '000' || body?.ErrorCode === '0';
-      if (!ok) {
-        logger.error({ phone, errorCode: body?.ErrorCode, errorMessage: body?.ErrorMessage }, 'SMSGatewayHub rejected the OTP SMS');
-        throw new AppError(502, 'SMS_FAILED', 'Could not send the OTP SMS. Please try again.');
-      }
-      logger.info({ phone, jobId: body?.JobId }, 'OTP SMS sent');
+    sendOtp: (phone, code) => send(phone, config.template.replaceAll('{otp}', code), config.templateId, 'OTP'),
+    canSendReminders: Boolean(config.reminderTemplate && config.reminderTemplateId),
+    async sendReminder(phone, reminder) {
+      if (!config.reminderTemplate || !config.reminderTemplateId) throw new AppError(503, 'SMS_NOT_SET_UP', 'Reminder SMS is not set up yet.');
+      await send(phone, fillReminder(config.reminderTemplate, reminder), config.reminderTemplateId, 'reminder');
     },
   };
 }
@@ -84,6 +114,8 @@ export function getSmsProvider(): SmsProvider {
         entityId: env.SMS_DLT_ENTITY_ID ?? '',
         templateId: env.SMS_DLT_TEMPLATE_ID ?? '',
         template: env.SMS_OTP_TEMPLATE ?? '',
+        reminderTemplate: env.SMS_REMINDER_TEMPLATE,
+        reminderTemplateId: env.SMS_REMINDER_TEMPLATE_ID,
         channel: env.SMS_CHANNEL,
         route: env.SMS_ROUTE,
       });

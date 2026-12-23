@@ -20,6 +20,7 @@ import { hostelsRouter } from './modules/hostels/hostels.routes';
 import { organizationRouter } from './modules/organization/organization.routes';
 import { platformRouter } from './modules/platform/platform.routes';
 import { publicInvitesRouter } from './modules/invites/invites.routes';
+import { publicPayRouter } from './modules/reminders/pay-link.routes';
 import { expensesRouter } from './modules/expenses/expenses.routes';
 import { staffRouter } from './modules/staff/staff.routes';
 import { studentSelfRouter, studentsRouter } from './modules/students/students.routes';
@@ -36,6 +37,8 @@ function v1Router(): Router {
   v1.use('/platform', platformRouter);
   // No login: a tenant opens their admission link from an SMS. The link's secret is the key.
   v1.use('/public/invites', publicInvitesRouter);
+  // No login: a tenant pays from the link in a rent reminder.
+  v1.use('/public/pay', publicPayRouter);
 
   // Everything below acts inside one organization.
   const org = Router();

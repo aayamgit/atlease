@@ -20,6 +20,7 @@ import { dayLabel, monthLabel, useDeposits, useMonthlyCollection } from '@/lib/f
 import { useHostels } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
 import { bedShort, sym } from '../tenant/parts';
+import { ReminderSheet } from './reminder-sheet';
 
 const YELLOW = '#FCD34D';
 const GREEN = '#15803D';
@@ -122,6 +123,8 @@ function MonthlyCollection({ hostelId }: { hostelId: string | null }) {
   const current = todayISO().slice(0, 7);
   const [month, setMonth] = useState(current);
   const [tab, setTab] = useState<'paid' | 'due'>('due');
+  const [reminding, setReminding] = useState(false);
+  const canRemind = useCan('payment.collect');
   const { data, isLoading, error, refetch } = useMonthlyCollection(month, hostelId);
   const openTenant = (id: string) => router.push(`${base}/student/${id}`);
 
@@ -177,7 +180,23 @@ function MonthlyCollection({ hostelId }: { hostelId: string | null }) {
             {data.pendingEarlier > 0 ? (
               <Text style={styles.heroSub}>Includes {formatINR(data.pendingEarlier)} left from earlier months</Text>
             ) : null}
+            {canRemind && month === current && data.due.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setReminding(true)}
+                style={({ pressed }) => [styles.remindBtn, pressed && styles.pressed]}>
+                <SymbolView name={sym('bell.badge.fill', 'notifications_active')} size={18} tintColor={HEADER_NAVY} />
+                <Text style={styles.remindText}>Send payment reminder</Text>
+              </Pressable>
+            ) : null}
           </View>
+          <ReminderSheet
+            visible={reminding}
+            onClose={() => setReminding(false)}
+            hostelId={hostelId}
+            dueCount={data.due.length}
+            dueAmount={data.pending}
+          />
 
           <Tabs
             options={[
@@ -365,6 +384,17 @@ const styles = StyleSheet.create({
   heroFill: { height: '100%', backgroundColor: YELLOW, borderRadius: 3 },
   heroPending: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   heroPendingValue: { color: YELLOW, fontSize: 18, fontWeight: '800' },
+  remindBtn: {
+    marginTop: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    backgroundColor: YELLOW,
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  remindText: { fontSize: 15, fontWeight: '800', color: HEADER_NAVY },
   depositSplit: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.sm },
   counters: { flexDirection: 'row', gap: 6 },
   counter: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },

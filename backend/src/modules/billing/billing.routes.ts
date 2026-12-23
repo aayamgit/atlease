@@ -9,6 +9,7 @@ import {
   duesQuerySchema,
   paymentsQuerySchema,
   reasonOnlySchema,
+  sendRemindersSchema,
   todayISO,
 } from '@atlease/shared';
 import { Router } from 'express';
@@ -21,6 +22,7 @@ import { requirePermission, requireRole } from '../../middleware/auth';
 import { Student } from '../../models/residents';
 import { createStudentOrder, verifyStudentOrder } from '../gateway/gateway.service';
 import { getDeposits, getMonthlyCollection } from './monthly';
+import { sendReminders } from '../reminders/reminders.service';
 import { confirmCashPayment, listCashCollectors, requestCashPayment } from './cash';
 import { runBillingJobs } from './invoices';
 import { collectPayment, createCharge, discountInvoice, voidInvoice, voidPayment, waiveInvoice } from './payments';
@@ -171,6 +173,14 @@ billingRouter.get('/collections/summary', requirePermission('fee.read'), async (
 billingRouter.get('/collections/monthly', requirePermission('fee.read'), async (req, res) => {
   const query = parse(collectionsQuerySchema, req.query);
   res.json({ data: await getMonthlyCollection(getMembership(req), { ...query, month: query.month ?? todayISO().slice(0, 7) }) });
+});
+
+/** Rent reminders with a payment link, to every tenant who owes money (or the ones chosen). */
+billingRouter.post('/collections/reminders', requirePermission('payment.collect'), async (req, res) => {
+  const input = parse(sendRemindersSchema, req.body);
+  const result = await sendReminders(getMembership(req), getAuth(req).userId, input);
+  await audit(req, { action: 'reminder.send', entityType: 'Organization', entityId: getMembership(req).organizationId, meta: { ...result, channels: input.channels } });
+  res.json({ data: result });
 });
 
 /** Caution deposits: held, still to collect, and to refund to tenants who have left. */

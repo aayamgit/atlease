@@ -33,11 +33,11 @@ const dayTime = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /**
+ * Used after the admission form and from rent reminder links; `base` is the API path of the page.
  * After the form: pay online through Cashfree, or in cash to the owner or a staff member, who
  * confirms with the OTP sent to their phone (the tenant types it in here).
  */
-export function InvitePayment({ token }: { token: string }) {
-  const base = `/v1/public/invites/${encodeURIComponent(token)}/payment`;
+export function InvitePayment({ base }: { base: string }) {
   const [page, setPage] = useState<InvitePaymentDTO | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [method, setMethod] = useState<Method | null>(null);

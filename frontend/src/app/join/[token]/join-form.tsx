@@ -377,7 +377,7 @@ export default function JoinForm() {
           <h2 className="mt-1 text-2xl font-bold text-[#16194A]">Payment</h2>
           <p className="mt-0.5 text-sm text-slate-500">Pay online, or in cash to the hostel (confirmed with an OTP).</p>
         </div>
-        <InvitePayment token={token} />
+        <InvitePayment base={`/v1/public/invites/${encodeURIComponent(token)}/payment`} />
       </>,
     );
   }

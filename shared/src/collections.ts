@@ -65,3 +65,13 @@ export interface DepositsDTO {
   pendingList: DepositItemDTO[];
   refundList: DepositItemDTO[];
 }
+
+/** What happened when rent reminders were sent. */
+export interface ReminderResultDTO {
+  /** Tenants who owe money and got a reminder (a link was made for each). */
+  tenants: number;
+  sms: { sent: number; failed: number; skipped: number };
+  /** False while reminder SMS has no DLT template: SMS is skipped. */
+  smsReady: boolean;
+  push: { sent: number; enabled: boolean };
+}

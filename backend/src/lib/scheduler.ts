@@ -1,5 +1,6 @@
 import { todayISO } from '@atlease/shared';
 import { runBillingJobs } from '../modules/billing/invoices';
+import { runAutoReminders } from '../modules/reminders/reminders.service';
 import { logger } from './logger';
 
 const HOUR = 60 * 60_000;
@@ -19,6 +20,12 @@ export function startBillingScheduler(): () => void {
       if (result.activated || result.invoiced || result.lateFees) logger.info(result, 'Billing jobs finished');
     } catch {
       // runBillingJobs already logged it; try again next hour.
+    }
+    try {
+      // 1st to 8th of the month, mornings: remind tenants who owe money (once a day each).
+      await runAutoReminders();
+    } catch (err) {
+      logger.error({ err }, 'Automatic rent reminders failed');
     } finally {
       running = false;
     }
