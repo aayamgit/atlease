@@ -20,6 +20,7 @@ import type {
   HostelCategory,
   HostelPhotoCategory,
   ExpenseCategory,
+  ExpensePayMode,
   Meal,
   MovementType,
   NightStatus,
@@ -447,6 +448,9 @@ export interface ExpenseDTO {
   date: string;
   hostel: { id: string; name: string } | null;
   staff: { id: string; name: string | null } | null;
+  /** Who was paid, for expenses other than salary. */
+  party: string | null;
+  payMode: ExpensePayMode | null;
   note: string | null;
   createdAt: string;
 }

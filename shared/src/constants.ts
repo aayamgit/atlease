@@ -219,6 +219,17 @@ export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
 /** Categories that are paid to a staff member and count towards their salary. */
 export const SALARY_EXPENSE_CATEGORIES = ['salary', 'salary_advance'] as const;
 
+/** How an expense was paid. */
+export const EXPENSE_PAY_MODES = ['cash', 'upi', 'bank_transfer', 'card', 'cheque'] as const;
+export type ExpensePayMode = (typeof EXPENSE_PAY_MODES)[number];
+export const EXPENSE_PAY_MODE_LABELS: Record<ExpensePayMode, string> = {
+  cash: 'Cash',
+  upi: 'UPI',
+  bank_transfer: 'Bank transfer',
+  card: 'Card',
+  cheque: 'Cheque',
+};
+
 /** Photos and papers kept for a staff member. */
 export const STAFF_DOCUMENT_KINDS = ['staff_photo', 'staff_id_proof'] as const;
 export type StaffDocumentKind = (typeof STAFF_DOCUMENT_KINDS)[number];

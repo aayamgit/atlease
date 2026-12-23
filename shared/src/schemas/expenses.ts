@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EXPENSE_CATEGORIES, SALARY_EXPENSE_CATEGORIES, STAFF_DOCUMENT_KINDS } from '../constants';
+import { EXPENSE_CATEGORIES, EXPENSE_PAY_MODES, SALARY_EXPENSE_CATEGORIES, STAFF_DOCUMENT_KINDS } from '../constants';
 import { isoDateSchema, objectIdSchema, paiseSchema } from './common';
 
 const positivePaise = paiseSchema.refine((v) => v > 0, 'Enter an amount');
@@ -13,6 +13,10 @@ export const createExpenseSchema = z
     hostelId: objectIdSchema.optional(),
     /** The staff member's id (their membership), for salary and advances. */
     staffId: objectIdSchema.optional(),
+    /** Who was paid, for anything other than salary: "MPEB", "Ramesh plumber", "Sharma Kirana". */
+    party: z.string().trim().max(80).optional(),
+    /** Cash, UPI, bank transfer, card or cheque. */
+    payMode: z.enum(EXPENSE_PAY_MODES).optional(),
     note: z.string().trim().max(300).optional(),
   })
   .refine((v) => !(SALARY_EXPENSE_CATEGORIES as readonly string[]).includes(v.category) || v.staffId !== undefined, {

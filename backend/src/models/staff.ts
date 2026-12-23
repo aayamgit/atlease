@@ -1,4 +1,4 @@
-import { EXPENSE_CATEGORIES, GENDERS, STAFF_DOCUMENT_KINDS } from '@atlease/shared';
+import { EXPENSE_CATEGORIES, EXPENSE_PAY_MODES, GENDERS, STAFF_DOCUMENT_KINDS } from '@atlease/shared';
 import { model, Schema, type HydratedDocument, type InferSchemaType } from 'mongoose';
 
 const { ObjectId } = Schema.Types;
@@ -57,6 +57,9 @@ const expenseSchema = new Schema(
     /** "YYYY-MM", from `date`. */
     month: { type: String, required: true },
     staffMembershipId: { type: ObjectId, ref: 'Membership' },
+    /** Who was paid, for anything other than salary (shop, vendor, utility). */
+    party: { type: String, trim: true },
+    payMode: { type: String, enum: EXPENSE_PAY_MODES },
     note: { type: String, trim: true },
     createdBy: { type: ObjectId, ref: 'User', required: true },
   },

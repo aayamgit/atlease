@@ -1,4 +1,4 @@
-import { EXPENSE_CATEGORY_LABELS, formatINR, todayISO, type ExpenseCategory, type ExpenseDTO } from '@atlease/shared';
+import { EXPENSE_CATEGORY_LABELS, EXPENSE_PAY_MODE_LABELS, formatINR, todayISO, type ExpenseCategory, type ExpenseDTO } from '@atlease/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -121,10 +121,11 @@ export default function ExpensesScreen() {
                 <View style={styles.flex}>
                   <AppText variant="subheading">
                     {EXPENSE_CATEGORY_LABELS[e.category]}
-                    {e.staff ? ` · ${e.staff.name ?? ''}` : ''}
+                    {e.staff ? ` · ${e.staff.name ?? ''}` : e.party ? ` · ${e.party}` : ''}
                   </AppText>
                   <AppText variant="caption" color="textSecondary">
                     {isoToDmy(e.date)}
+                    {e.payMode ? ` · ${EXPENSE_PAY_MODE_LABELS[e.payMode]}` : ''}
                     {e.hostel ? ` · ${e.hostel.name}` : ''}
                     {e.note ? ` · ${e.note}` : ''}
                   </AppText>

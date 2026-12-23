@@ -4,6 +4,7 @@ import {
   SALARY_EXPENSE_CATEGORIES,
   STAFF_ROLES,
   type ExpenseCategory,
+  type ExpensePayMode,
   type ExpenseDTO,
   type ExpensesMonthDTO,
 } from '@atlease/shared';
@@ -27,6 +28,8 @@ type ExpenseLike = {
   date: string;
   hostelId?: Types.ObjectId | null;
   staffMembershipId?: Types.ObjectId | null;
+  party?: string | null;
+  payMode?: ExpensePayMode | null;
   note?: string | null;
   createdAt: Date;
 };
@@ -50,6 +53,8 @@ async function toExpenseDTOs(expenses: ExpenseLike[]): Promise<ExpenseDTO[]> {
     date: e.date,
     hostel: e.hostelId ? { id: idOf(e.hostelId), name: hostelName.get(idOf(e.hostelId)) ?? '' } : null,
     staff: e.staffMembershipId ? { id: idOf(e.staffMembershipId), name: staffName.get(idOf(e.staffMembershipId)) ?? null } : null,
+    party: e.party ?? null,
+    payMode: e.payMode ?? null,
     note: e.note ?? null,
     createdAt: e.createdAt.toISOString(),
   }));
@@ -117,6 +122,9 @@ expensesRouter.post('/', requirePermission('expense.manage'), async (req, res) =
     date: input.date,
     month: input.date.slice(0, 7),
     staffMembershipId: input.staffId,
+    // Salary goes to a staff member; everything else to a named party.
+    party: isSalary ? undefined : input.party,
+    payMode: input.payMode,
     note: input.note,
     createdBy: getAuth(req).userId,
   });
