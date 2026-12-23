@@ -208,7 +208,7 @@ export default function LoginScreen() {
             </Pressable>
 
             <View style={styles.firstTime}>
-              <Text style={styles.muted}>First time here? </Text>
+              <Text style={styles.muted}>New user? </Text>
               <Pressable onPress={() => router.push('/signup')} hitSlop={8} disabled={busy !== null} accessibilityRole="button">
                 <Text style={styles.firstTimeLink}>Sign up</Text>
               </Pressable>

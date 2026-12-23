@@ -730,3 +730,11 @@ export interface NightAttendanceDTO {
   leave: number;
   unmarked: number;
 }
+
+/** Before a tenant or staff member sets a password: has a hostel added this number? */
+export interface PhoneStatusDTO {
+  /** A hostel has added this number as a tenant or staff member. */
+  added: boolean;
+  /** The number already has a password: log in, or use Forgot password. */
+  hasPassword: boolean;
+}

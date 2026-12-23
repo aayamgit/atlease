@@ -1,6 +1,7 @@
 import {
   logoutSchema,
   otpRequestSchema,
+  type PhoneStatusDTO,
   otpVerifySchema,
   passwordLoginSchema,
   resetPasswordSchema,
@@ -17,7 +18,8 @@ import { getAuth } from '../../lib/auth-context';
 import { badRequest } from '../../lib/errors';
 import { parse } from '../../lib/validate';
 import { authenticate } from '../../middleware/auth';
-import { DeviceToken, User } from '../../models/identity';
+import { DeviceToken, Membership, User } from '../../models/identity';
+import { Student } from '../../models/residents';
 import { sendPushToUsers } from '../notifications/push.service';
 import {
   getSessionInfo,
@@ -51,6 +53,21 @@ export const authRouter = Router();
 authRouter.post('/otp/request', limiter(10, 15), async (req, res) => {
   const { phone } = parse(otpRequestSchema, req.body);
   res.json({ data: await requestOtp(phone, req.clientIp) });
+});
+
+/**
+ * "New user" for tenants and staff: they can set a password only after a hostel has added their
+ * number. Says whether it has been added and whether it already has a password. Rate-limited.
+ */
+authRouter.post('/phone-status', limiter(10, 15), async (req, res) => {
+  const { phone } = parse(otpRequestSchema, req.body);
+  const user = await User.findOne({ phone }).select('+passwordHash').lean();
+  const [asStaff, asTenant] = await Promise.all([
+    user ? Membership.exists({ userId: user._id, status: 'active', role: { $nin: ['owner'] } }) : null,
+    Student.exists({ phone, status: { $in: ['reserved', 'active', 'on_leave', 'notice'] } }),
+  ]);
+  const data: PhoneStatusDTO = { added: Boolean(asStaff || asTenant), hasPassword: Boolean(user?.passwordHash) };
+  res.json({ data });
 });
 
 authRouter.post('/otp/verify', limiter(20, 15), async (req, res) => {

@@ -1,4 +1,4 @@
-import { nameSchema, normalizePhone, SIGNUP_ACCOUNT_TYPE_LABELS, SIGNUP_ACCOUNT_TYPES, type SignupAccountType } from '@atlease/shared';
+import { nameSchema, normalizePhone, SIGNUP_ACCOUNT_TYPE_LABELS, SIGNUP_ACCOUNT_TYPES, type PhoneStatusDTO, type SignupAccountType } from '@atlease/shared';
 import { router } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useState } from 'react';
@@ -7,7 +7,7 @@ import { FormSection } from '@/components/form';
 import { AppText, Button, InlineError, Screen, TextField } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { ApiError } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { setSignupDraft } from '@/lib/signup-draft';
 import { useAuth } from '@/providers/auth-provider';
 import { emptyHostelForm, HostelFormFields, photoList, validateHostelForm, type HostelFormState } from '@/screens/hostel-form';
@@ -44,13 +44,14 @@ export default function SignupScreen() {
     const next: Record<string, string> = {};
     if (!accountType) next.accountType = 'Choose who you are';
     const checkedName = nameSchema.safeParse(name);
-    if (!checkedName.success) next.name = checkedName.error.issues[0]?.message ?? 'Enter your name';
+    // Only owners give their name here: a hostel already added tenants and staff with theirs.
+    if (isOwner && !checkedName.success) next.name = checkedName.error.issues[0]?.message ?? 'Enter your name';
     const normalized = normalizePhone(phone);
     if (!normalized) next.phone = 'Enter a valid 10-digit mobile number';
     const checkedHostel = isOwner ? validateHostelForm(hostel) : null;
     if (checkedHostel && !checkedHostel.ok) Object.assign(next, checkedHostel.errors);
 
-    if (Object.keys(next).length > 0 || !accountType || !normalized || !checkedName.success) {
+    if (Object.keys(next).length > 0 || !accountType || !normalized || (isOwner && !checkedName.success)) {
       setErrors(next);
       setError('Please fill in the highlighted fields.');
       return;
@@ -59,10 +60,25 @@ export default function SignupScreen() {
     setError(null);
     setBusy(true);
     try {
+      // Tenants and staff: their hostel must have added the number; then an OTP and a password.
+      if (!isOwner) {
+        const status = await api.post<PhoneStatusDTO>('/v1/auth/phone-status', { phone: normalized });
+        if (!status.added) {
+          setError('Your hostel has not added this number yet. Ask the owner or warden to add you in atLease, then come back.');
+          return;
+        }
+        if (status.hasPassword) {
+          setError('This number already has a password. Go back and log in, or tap “Forgot password?”.');
+          return;
+        }
+        const otp = await requestOtp(normalized);
+        router.push({ pathname: '/verify', params: { phone: normalized, resendIn: String(otp.resendIn), mode: 'create' } });
+        return;
+      }
       const result = await requestOtp(normalized);
       setSignupDraft({
         accountType,
-        name: checkedName.data,
+        name: checkedName.success ? checkedName.data : name.trim(),
         phone: normalized,
         ...(checkedHostel?.ok ? { hostel: checkedHostel.hostel } : {}),
         photos: isOwner ? photoList(hostel.photos) : [],
@@ -121,7 +137,9 @@ export default function SignupScreen() {
         </FormSection>
 
         <FormSection title="Your details">
-          <TextField label="Full name" value={name} onChangeText={setName} placeholder="As on your ID" autoComplete="name" error={errors.name} />
+          {isOwner ? (
+            <TextField label="Full name" value={name} onChangeText={setName} placeholder="As on your ID" autoComplete="name" error={errors.name} />
+          ) : null}
           <TextField
             label="Mobile number"
             value={phone}
@@ -140,7 +158,7 @@ export default function SignupScreen() {
         ) : accountType ? (
           <View style={[styles.note, { backgroundColor: theme.primarySoft }]}>
             <AppText color="primary">
-              After you sign up, ask your hostel to add your number in atLease. Your hostel’s details show up as soon as they do.
+              Enter the number your hostel added for you. We check it, send an OTP, and you set your password. Not added yet? Ask your hostel owner or warden first.
             </AppText>
           </View>
         ) : null}
