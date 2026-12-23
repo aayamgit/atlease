@@ -198,11 +198,14 @@ export default function TakePaymentScreen() {
             ] as const
           ).map((m) => {
             const active = method === m.value;
+            // Online stays off until the super admin adds this business's Cashfree keys.
+            const off = m.value === 'online' && !acc.onlinePayments;
             return (
               <Pressable
                 key={m.value}
                 accessibilityRole="radio"
-                accessibilityState={{ selected: active }}
+                accessibilityState={{ selected: active, disabled: off }}
+                disabled={off}
                 onPress={() => {
                   setMethod(m.value);
                   setError(null);
@@ -210,31 +213,33 @@ export default function TakePaymentScreen() {
                 style={[
                   styles.method,
                   { backgroundColor: active ? theme.primarySoft : theme.surface, borderColor: active ? theme.primary : theme.border },
+                  off && styles.methodOff,
                 ]}>
                 <View style={[styles.methodIcon, { backgroundColor: theme.primary }]}>
                   <SymbolView name={m.icon} size={26} tintColor={theme.onPrimary} />
                 </View>
                 <AppText variant="subheading">{m.title}</AppText>
                 <AppText variant="caption" color="textSecondary">
-                  {m.hint}
+                  {off ? 'Not turned on yet' : m.hint}
                 </AppText>
               </Pressable>
             );
           })}
         </View>
 
-        {method === 'online' ? (
+        {!acc.onlinePayments ? (
+          <AppText variant="caption" color="textSecondary">
+            Online payment is not turned on for this hostel yet, so take cash for now. atLease support turns it on once your
+            Cashfree account is ready.
+          </AppText>
+        ) : null}
+
+        {method === 'online' && acc.onlinePayments ? (
           <View style={[styles.card, { backgroundColor: theme.surface }]}>
-            {acc.onlinePayments ? (
-              <AppText color="textSecondary">
-                Cashfree opens on this phone. The tenant pays the full {formatINR(acc.outstanding)} by UPI, card or net banking, and the
-                receipt is made at once.
-              </AppText>
-            ) : (
-              <AppText color="danger">
-                Online payments are not set up for this hostel yet. The owner can set them up in the menu under Online payments.
-              </AppText>
-            )}
+            <AppText color="textSecondary">
+              Cashfree opens on this phone. The tenant pays the full {formatINR(acc.outstanding)} by UPI, card or net banking, and the
+              receipt is made at once.
+            </AppText>
           </View>
         ) : null}
 
@@ -326,6 +331,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm },
   methods: { flexDirection: 'row', gap: Spacing.md },
   method: { flex: 1, alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: Radius.lg, paddingVertical: Spacing.lg },
+  methodOff: { opacity: 0.45 },
   methodIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   person: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderWidth: 1, borderRadius: Radius.md, padding: Spacing.md },
   otpBox: { gap: Spacing.sm, marginTop: Spacing.sm },

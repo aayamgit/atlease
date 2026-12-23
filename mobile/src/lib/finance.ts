@@ -2,7 +2,6 @@ import {
   todayISO,
   type CollectionsSummaryDTO,
   type DuesItemDTO,
-  type GatewayConfigDTO,
   type InvoiceDTO,
   type PaginatedResponse,
   type PaymentMode,
@@ -20,7 +19,6 @@ export const financeKeys = {
   todayPayments: ['collections', 'today'] as const,
   invoice: (invoiceId: string) => ['invoice', invoiceId] as const,
   receipt: (paymentId: string) => ['receipt', paymentId] as const,
-  gateway: ['payment-gateway'] as const,
 };
 
 export type PaymentsPage = PaginatedResponse<ReceiptDTO> & {
@@ -66,9 +64,6 @@ export const useInvoice = (invoiceId: string) =>
 
 export const useReceipt = (paymentId: string) =>
   useQuery({ queryKey: financeKeys.receipt(paymentId), queryFn: () => api.get<ReceiptDTO>(`/v1/payments/${paymentId}`) });
-
-export const useGatewayConfig = () =>
-  useQuery({ queryKey: financeKeys.gateway, queryFn: () => api.get<GatewayConfigDTO>('/v1/organization/payment-gateway') });
 
 /* ------------------------------- formatting -------------------------------- */
 

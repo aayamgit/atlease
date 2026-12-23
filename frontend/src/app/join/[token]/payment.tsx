@@ -175,38 +175,40 @@ export function InvitePayment({ token }: { token: string }) {
                 { value: 'online', title: 'Online', hint: 'UPI, card, net banking', icon: '💳' },
                 { value: 'cash', title: 'Cash', hint: 'Paid in hand at the hostel', icon: '💵' },
               ] as const
-            ).map((m) => (
-              <button
-                key={m.value}
-                type="button"
-                onClick={() => {
-                  setMethod(m.value);
-                  setError(null);
-                }}
-                className={`rounded-2xl border-2 p-4 text-center ${
-                  method === m.value ? 'border-[#1F2266] bg-[#DFE6FC]' : 'border-slate-200 bg-white'
-                }`}>
-                <span className="text-3xl">{m.icon}</span>
-                <span className="mt-1 block font-bold text-[#16194A]">{m.title}</span>
-                <span className="block text-xs text-slate-500">{m.hint}</span>
-              </button>
-            ))}
+            ).map((m) => {
+              // Online stays off until the super admin adds this hostel's Cashfree keys.
+              const off = m.value === 'online' && !page.onlinePayments;
+              return (
+                <button
+                  key={m.value}
+                  type="button"
+                  disabled={off}
+                  onClick={() => {
+                    setMethod(m.value);
+                    setError(null);
+                  }}
+                  className={`rounded-2xl border-2 p-4 text-center disabled:cursor-not-allowed disabled:opacity-45 ${
+                    method === m.value ? 'border-[#1F2266] bg-[#DFE6FC]' : 'border-slate-200 bg-white'
+                  }`}>
+                  <span className="text-3xl">{m.icon}</span>
+                  <span className="mt-1 block font-bold text-[#16194A]">{m.title}</span>
+                  <span className="block text-xs text-slate-500">{off ? 'Not available yet' : m.hint}</span>
+                </button>
+              );
+            })}
           </div>
+          {!page.onlinePayments ? (
+            <p className="text-sm text-slate-500">{page.hostelName} does not take online payments yet. Please pay in cash at the hostel.</p>
+          ) : null}
 
-          {method === 'online' ? (
+          {method === 'online' && page.onlinePayments ? (
             <section className="grid gap-3 rounded-2xl bg-white p-5">
-              {page.onlinePayments ? (
-                <>
-                  <p className="text-slate-600">
-                    Pay the full {formatINR(page.outstanding)} securely through Cashfree. Your receipt is made as soon as the payment goes through.
-                  </p>
-                  <button type="button" className={primary} disabled={busy} onClick={() => void payOnline()}>
-                    {busy ? 'Opening…' : `Pay ${formatINR(page.outstanding)} online`}
-                  </button>
-                </>
-              ) : (
-                <p className="text-red-700">{page.hostelName} does not take online payments yet. Please pay in cash at the hostel.</p>
-              )}
+              <p className="text-slate-600">
+                Pay the full {formatINR(page.outstanding)} securely through Cashfree. Your receipt is made as soon as the payment goes through.
+              </p>
+              <button type="button" className={primary} disabled={busy} onClick={() => void payOnline()}>
+                {busy ? 'Opening…' : `Pay ${formatINR(page.outstanding)} online`}
+              </button>
             </section>
           ) : null}
 

@@ -1,6 +1,5 @@
-import { createGatewayOrderSchema, gatewayConfigSchema } from '@atlease/shared';
+import { createGatewayOrderSchema } from '@atlease/shared';
 import express, { Router } from 'express';
-import { audit } from '../../lib/audit';
 import { getAuth, getMembership } from '../../lib/auth-context';
 import { notFound } from '../../lib/errors';
 import { logger } from '../../lib/logger';
@@ -10,38 +9,17 @@ import {
   createStudentOrder,
   getGatewayConfig,
   handleCashfreeWebhook,
-  removeGatewayConfig,
-  saveGatewayConfig,
   verifyStudentOrder,
 } from './gateway.service';
 
 /** Mounted at /v1 behind authenticate + requireMembership. */
 export const gatewayRouter = Router();
 
-/* ---------------------- owner: connect Cashfree account -------------------- */
+/* ------------------- owner: see whether online payments are on ------------------ */
+// The Cashfree keys themselves are added by the super admin (platform routes), not by owners.
 
 gatewayRouter.get('/organization/payment-gateway', requirePermission('org.manage'), async (req, res) => {
   res.json({ data: await getGatewayConfig(getMembership(req).organizationId) });
-});
-
-gatewayRouter.put('/organization/payment-gateway', requirePermission('org.manage'), async (req, res) => {
-  const input = parse(gatewayConfigSchema, req.body);
-  const m = getMembership(req);
-  const config = await saveGatewayConfig(m.organizationId, getAuth(req).userId, input);
-  await audit(req, {
-    action: 'payment_gateway.save',
-    entityType: 'Organization',
-    entityId: m.organizationId,
-    meta: { environment: input.environment, appId: input.appId },
-  });
-  res.json({ data: config });
-});
-
-gatewayRouter.delete('/organization/payment-gateway', requirePermission('org.manage'), async (req, res) => {
-  const m = getMembership(req);
-  await removeGatewayConfig(m.organizationId);
-  await audit(req, { action: 'payment_gateway.remove', entityType: 'Organization', entityId: m.organizationId });
-  res.status(204).end();
 });
 
 /* ------------------------ student: pay online ------------------------------ */

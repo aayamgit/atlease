@@ -35,7 +35,6 @@ export function RoleStack({ area }: { area: 'owner' | 'staff' }) {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       {area === 'owner' ? <Stack.Screen name="hostel/new" options={{ title: 'Add hostel' }} /> : null}
       {area === 'owner' ? <Stack.Screen name="hostel/[hostelId]/edit" options={{ title: 'Edit hostel' }} /> : null}
-      {area === 'owner' ? <Stack.Screen name="settings/payments" options={{ title: 'Online payments' }} /> : null}
       {/* The screen draws its own navbar (it is also the owner's Payments tab). */}
       {area === 'staff' ? <Stack.Screen name="collections" options={{ title: 'Payments', headerShown: false }} /> : null}
       <Stack.Screen name="hostel/[hostelId]/index" options={{ title: 'Hostel' }} />

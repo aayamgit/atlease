@@ -3,6 +3,9 @@
 import {
   addDaysISO,
   formatPhone,
+  gatewayConfigSchema,
+  type GatewayConfigDTO,
+  type GatewayEnvironment,
   todayISO,
   type OrgStatus,
   type PaginatedResponse,
@@ -10,7 +13,7 @@ import {
   type PlatformOrgListItemDTO,
   type PlatformStatsDTO,
 } from '@atlease/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { LogoutButton } from '@/components/logout-button';
 import { adminApi as api } from '@/lib/admin-client';
 import { ADMIN_API, ADMIN_LOGIN_PATH } from '@/lib/admin-path';
@@ -35,6 +38,146 @@ function Stat({ label, value }: { label: string; value: number | string }) {
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 text-2xl font-bold">{value}</p>
     </div>
+  );
+}
+
+const fieldClass = 'rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900 outline-none focus:border-indigo-600';
+
+/**
+ * This business's Cashfree keys. Owners cannot add them in the app: the super admin adds them here
+ * after the owner's Cashfree account is ready. Until then tenants can only pay in cash.
+ */
+function OnlinePayments({ orgId }: { orgId: string }) {
+  const gateway = useApi(() => api.get<GatewayConfigDTO>(`/v1/platform/organizations/${orgId}/payment-gateway`), [orgId]);
+  const [editing, setEditing] = useState(false);
+  const [environment, setEnvironment] = useState<GatewayEnvironment>('production');
+  const [appId, setAppId] = useState('');
+  const [secretKey, setSecretKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const config = gateway.data;
+  const showForm = editing || (config !== undefined && !config.configured);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = gatewayConfigSchema.safeParse({ environment, appId, secretKey });
+    if (!parsed.success) {
+      setError('Enter the App ID and the Secret Key from the Cashfree dashboard.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.put(`/v1/platform/organizations/${orgId}/payment-gateway`, parsed.data);
+      setSecretKey('');
+      setAppId('');
+      setEditing(false);
+      gateway.reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the keys');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const turnOff = async () => {
+    if (!window.confirm('Turn off online payments for this business? Tenants will only be able to pay in cash.')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.delete(`/v1/platform/organizations/${orgId}/payment-gateway`);
+      gateway.reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not turn off online payments');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const button = 'rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50';
+
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold">Online payments (Cashfree)</h3>
+        {config?.configured ? (
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+              config.environment === 'production' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+            }`}>
+            {config.environment === 'production' ? 'Live' : 'Test mode'}
+          </span>
+        ) : config ? (
+          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Off: cash only</span>
+        ) : null}
+      </div>
+      {gateway.error ? <p className="text-sm text-red-600">{gateway.error.message}</p> : null}
+
+      {config?.configured && !editing ? (
+        <>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+            <dt className="text-slate-500">App ID</dt>
+            <dd className="break-all">{config.appId}</dd>
+            <dt className="text-slate-500">Secret key</dt>
+            <dd>••••{config.secretLast4}</dd>
+            <dt className="text-slate-500">Updated</dt>
+            <dd>{shortDate(config.updatedAt)}</dd>
+            <dt className="text-slate-500">Webhook URL</dt>
+            <dd className="break-all">{config.webhookUrl ?? 'Needs the API on https (PUBLIC_API_URL)'}</dd>
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            <button className={`${button} border-slate-300 hover:bg-slate-50`} disabled={busy} onClick={() => setEditing(true)}>
+              Change keys
+            </button>
+            <button className={`${button} border-red-300 text-red-700 hover:bg-red-50`} disabled={busy} onClick={() => void turnOff()}>
+              Turn off online payments
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      {showForm ? (
+        <form onSubmit={save} className="grid gap-3 md:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
+            Mode
+            <select className={fieldClass} value={environment} onChange={(e) => setEnvironment(e.target.value as GatewayEnvironment)}>
+              <option value="production">Live (Production)</option>
+              <option value="sandbox">Test (Sandbox)</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
+            App ID (Client ID)
+            <input className={fieldClass} value={appId} onChange={(e) => setAppId(e.target.value)} autoComplete="off" spellCheck={false} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium text-slate-600 md:col-span-2">
+            Secret Key
+            <input
+              className={fieldClass}
+              type="password"
+              value={secretKey}
+              onChange={(e) => setSecretKey(e.target.value)}
+              autoComplete="new-password"
+              spellCheck={false}
+            />
+          </label>
+          <p className="text-xs text-slate-500 md:col-span-2">
+            Cashfree checks the keys before they are saved. The secret is stored encrypted and never shown again.
+          </p>
+          <div className="flex flex-wrap gap-2 md:col-span-2">
+            <button className={`${button} border-indigo-700 bg-indigo-700 text-white hover:bg-indigo-800`} disabled={busy}>
+              {busy ? 'Checking…' : 'Check and save'}
+            </button>
+            {config?.configured ? (
+              <button type="button" className={`${button} border-slate-300 hover:bg-slate-50`} disabled={busy} onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
+      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+    </section>
   );
 }
 
@@ -134,6 +277,8 @@ function OrgDetail({ orgId, onChanged }: { orgId: string; onChanged: () => void 
         </button>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
+
+      <OnlinePayments orgId={orgId} />
 
       <table className="w-full text-left text-sm">
         <thead className="border-b border-slate-200 text-slate-500">

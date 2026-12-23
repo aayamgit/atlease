@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
 import { Payment } from '../src/models/finance';
-import { api, bearer, createOwner, login, setupHostel, studentInput } from './helpers';
+import { api, bearer, createOwner, login, setupHostel, studentInput, SUPER_ADMIN_PHONE } from './helpers';
 
 const APP_ID = 'TEST_APP_ID_123';
 const SECRET = 'cfsk_ma_test_secret_key_9876';
@@ -105,21 +105,37 @@ describe('Cashfree online payments', () => {
     const notReady = await api().post('/v1/my/payments/orders').set(bearer(studentToken)).send({}).expect(409);
     expect(notReady.body.error.code).toBe('PAYMENTS_NOT_CONFIGURED');
 
-    // Wrong keys are refused; right keys are stored with only the last 4 digits shown.
-    const wrong = await api()
+    // Owners cannot add keys: only the super admin does, from the admin panel.
+    await api()
       .put('/v1/organization/payment-gateway')
       .set(bearer(owner.token))
+      .send({ environment: 'sandbox', appId: APP_ID, secretKey: SECRET })
+      .expect(404);
+    await api()
+      .put(`/v1/platform/organizations/${owner.organizationId}/payment-gateway`)
+      .set(bearer(owner.token))
+      .send({ environment: 'sandbox', appId: APP_ID, secretKey: SECRET })
+      .expect(403);
+    const admin = await login(SUPER_ADMIN_PHONE);
+    const gatewayUrl = `/v1/platform/organizations/${owner.organizationId}/payment-gateway`;
+
+    // Wrong keys are refused; right keys are stored with only the last 4 digits shown.
+    const wrong = await api()
+      .put(gatewayUrl)
+      .set(bearer(admin.accessToken))
       .send({ environment: 'sandbox', appId: APP_ID, secretKey: 'cfsk_wrong_secret_000' })
       .expect(400);
     expect(wrong.body.error.code).toBe('GATEWAY_CREDENTIALS_INVALID');
     const saved = await api()
-      .put('/v1/organization/payment-gateway')
-      .set(bearer(owner.token))
+      .put(gatewayUrl)
+      .set(bearer(admin.accessToken))
       .send({ environment: 'sandbox', appId: APP_ID, secretKey: SECRET })
       .expect(200);
     expect(saved.body.data).toMatchObject({ configured: true, appId: APP_ID, secretLast4: '9876', environment: 'sandbox' });
     expect(JSON.stringify(saved.body)).not.toContain(SECRET);
     await api().get('/v1/organization/payment-gateway').set(bearer(studentToken)).expect(403);
+    const status = await api().get('/v1/organization/payment-gateway').set(bearer(owner.token)).expect(200);
+    expect(status.body.data).toMatchObject({ configured: true, environment: 'sandbox' });
 
     // The student pays everything they owe.
     const before = (await api().get('/v1/my/account').set(bearer(studentToken)).expect(200)).body.data as StudentAccountDTO;
@@ -180,9 +196,10 @@ describe('Cashfree online payments', () => {
   it('ignores webhooks for unknown organizations and orders', async () => {
     await api().post('/v1/webhooks/cashfree/not-an-id').set('Content-Type', 'application/json').send('{}').expect(404);
     const owner = await createOwner();
+    const admin = await login(SUPER_ADMIN_PHONE);
     await api()
-      .put('/v1/organization/payment-gateway')
-      .set(bearer(owner.token))
+      .put(`/v1/platform/organizations/${owner.organizationId}/payment-gateway`)
+      .set(bearer(admin.accessToken))
       .send({ environment: 'sandbox', appId: APP_ID, secretKey: SECRET })
       .expect(200);
     const body = JSON.stringify({ data: { order: { order_id: 'ATL-unknown' } }, type: 'PAYMENT_SUCCESS_WEBHOOK' });

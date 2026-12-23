@@ -39,6 +39,8 @@ export function makeApi(apiBase: string, loginPath: string) {
     get: <T,>(path: string) => request<{ data: T }>(path).then((r) => r.data),
     post: <T,>(path: string, body: unknown = {}) => request<{ data: T }>(path, { method: 'POST', body }).then((r) => r?.data as T),
     patch: <T,>(path: string, body: unknown) => request<{ data: T }>(path, { method: 'PATCH', body }).then((r) => r.data),
+    put: <T,>(path: string, body: unknown) => request<{ data: T }>(path, { method: 'PUT', body }).then((r) => r.data),
+    delete: (path: string) => request<void>(path, { method: 'DELETE' }),
     /** For list endpoints that also return `meta`. */
     page: <T,>(path: string) => request<T>(path),
   };

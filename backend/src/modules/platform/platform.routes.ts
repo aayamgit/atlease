@@ -1,4 +1,5 @@
 import {
+  gatewayConfigSchema,
   ORG_STATUSES,
   platformOrgQuerySchema,
   platformUpdateOrgSchema,
@@ -13,11 +14,13 @@ import type { Types } from 'mongoose';
 import { audit } from '../../lib/audit';
 import { notFound } from '../../lib/errors';
 import { idOf, idParam } from '../../lib/ids';
+import { getAuth } from '../../lib/auth-context';
 import { parse } from '../../lib/validate';
 import { authenticate, requireSuperAdmin } from '../../middleware/auth';
 import { Membership, Organization, User } from '../../models/identity';
 import { Bed, Hostel } from '../../models/property';
 import { Student } from '../../models/residents';
+import { getGatewayConfig, removeGatewayConfig, saveGatewayConfig } from '../gateway/gateway.service';
 
 const LIVING_STATUSES: StudentStatus[] = ['active', 'on_leave', 'notice'];
 
@@ -177,4 +180,38 @@ platformRouter.patch('/organizations/:orgId', async (req, res) => {
     meta: { ...input },
   });
   res.json({ data: await getOrgDetail(orgId) });
+});
+
+/* ------------- online payments: the super admin adds each business's Cashfree keys ------------- */
+
+async function orgIdOrThrow(raw: string | string[] | undefined): Promise<string> {
+  const orgId = idParam(raw, 'Organization');
+  if (!(await Organization.exists({ _id: orgId }))) throw notFound('Organization');
+  return orgId;
+}
+
+platformRouter.get('/organizations/:orgId/payment-gateway', async (req, res) => {
+  res.json({ data: await getGatewayConfig(await orgIdOrThrow(req.params.orgId)) });
+});
+
+/** Checks the keys with Cashfree, then stores them (the secret encrypted, only its last 4 shown). */
+platformRouter.put('/organizations/:orgId/payment-gateway', async (req, res) => {
+  const orgId = await orgIdOrThrow(req.params.orgId);
+  const input = parse(gatewayConfigSchema, req.body);
+  const config = await saveGatewayConfig(orgId, getAuth(req).userId, input);
+  await audit(req, {
+    action: 'payment_gateway.save',
+    entityType: 'Organization',
+    entityId: orgId,
+    organizationId: orgId,
+    meta: { environment: input.environment, appId: input.appId, by: 'super_admin' },
+  });
+  res.json({ data: config });
+});
+
+platformRouter.delete('/organizations/:orgId/payment-gateway', async (req, res) => {
+  const orgId = await orgIdOrThrow(req.params.orgId);
+  await removeGatewayConfig(orgId);
+  await audit(req, { action: 'payment_gateway.remove', entityType: 'Organization', entityId: orgId, organizationId: orgId, meta: { by: 'super_admin' } });
+  res.status(204).end();
 });
