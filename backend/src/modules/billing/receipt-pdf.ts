@@ -255,7 +255,7 @@ export async function receiptPdf(token: string): Promise<{ pdf: Buffer; filename
   // Footer: grey band, notes on the left, "Powered by atLease" on the right.
   doc.rect(0, footerTop, W, 38).fill('#F3F4F8');
   t('regular', 7, GREY).text('Computer-generated receipt. Valid without a signature.', L, footerTop + 10, { lineBreak: false });
-  t('regular', 7, GREY).text('A product of AAYAM Career Institute Pvt. Ltd.', L, footerTop + 20, { lineBreak: false });
+  t('regular', 7, GREY).text('A product of Allied Business Management Pvt. Ltd.', L, footerTop + 20, { lineBreak: false });
   t('bold', 12, NAVY);
   const atW = doc.widthOfString('at');
   const leaseW = doc.widthOfString('Lease');
