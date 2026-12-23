@@ -86,8 +86,11 @@ export default function Home() {
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5">
           <Link href="/" className="flex items-center gap-2.5 text-white">
             <Image src="/logo-white.png" alt="" width={22} height={26} priority />
-            <span className="text-xl font-extrabold tracking-tight">
-              at<span className="text-[#FCD34D]">Lease</span>
+            <span className="flex flex-col leading-none">
+              <span className="text-xl font-extrabold tracking-tight">
+                at<span className="text-[#FCD34D]">Lease</span>
+              </span>
+              <span className="mt-1 text-[10px] font-medium tracking-wide text-white/70">by AAYAM Career Institute</span>
             </span>
           </Link>
           <div className="hidden items-center gap-7 text-sm font-medium text-white/80 md:flex">

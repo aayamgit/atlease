@@ -23,8 +23,11 @@ export function LegalPage({ title, intro, children }: { title: string; intro: st
         <nav className="mx-auto flex max-w-4xl items-center justify-between px-5 py-3.5">
           <Link href="/" className="flex items-center gap-2.5">
             <Image src="/logo-white.png" alt="" width={20} height={24} />
-            <span className="text-lg font-extrabold">
-              at<span className="text-[#FCD34D]">Lease</span>
+            <span className="flex flex-col leading-none">
+              <span className="text-lg font-extrabold">
+                at<span className="text-[#FCD34D]">Lease</span>
+              </span>
+              <span className="mt-1 text-[10px] font-medium tracking-wide text-white/70">by AAYAM Career Institute</span>
             </span>
           </Link>
           <Link href="/" className="text-sm font-semibold text-white/80 hover:text-white">
