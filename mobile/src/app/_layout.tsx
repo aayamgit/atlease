@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 import { PhotoSourceSheet } from '@/components/photo-source-sheet';
@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api';
 import { homeForRole } from '@/lib/roles';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import OfflineScreen from '@/screens/offline-screen';
+import { onNotificationTap, registerForPush } from '@/lib/push';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -36,11 +37,37 @@ export default function RootLayout() {
       <ThemeProvider value={navigationTheme}>
         <AuthProvider>
           <RootNavigator />
+          <PushBridge />
           <PhotoSourceSheet />
         </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );
+}
+
+/** Registers this phone for push after login, and opens what a tapped notification is about. */
+function PushBridge() {
+  const { state, membership } = useAuth();
+  const signedIn = state.status === 'signedIn';
+  const role = membership?.role ?? null;
+
+  useEffect(() => {
+    if (signedIn) void registerForPush();
+  }, [signedIn]);
+
+  useEffect(() => {
+    if (!signedIn || !role) return;
+    const base = role === 'owner' ? '/owner' : role === 'student' || role === 'guardian' ? '/student' : '/staff';
+    return onNotificationTap((data) => {
+      if (data.complaintId) router.push(`${base}/complaint/${data.complaintId}` as never);
+      else if (base === '/student') router.push('/student/payments' as never);
+      else if (data.paymentId) router.push(`${base}/receipt/${data.paymentId}` as never);
+      else if (data.studentId) router.push(`${base}/student/${data.studentId}` as never);
+      else router.push(`${base}/notifications` as never);
+    });
+  }, [signedIn, role]);
+
+  return null;
 }
 
 /** Each area of the app is only reachable by the role it belongs to. */

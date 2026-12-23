@@ -24,6 +24,7 @@ import { Platform } from 'react-native';
 import { api, ApiError, onSessionEnded, refreshAccessToken, setAccessToken } from '@/lib/api';
 import { APP_VERSION } from '@/lib/config';
 import { clearRefreshToken, getRefreshToken, setRefreshToken } from '@/lib/token-store';
+import { unregisterPush } from '@/lib/push';
 
 export type AuthState =
   | { status: 'loading' }
@@ -164,6 +165,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    // Stop pushes to this phone before the session ends.
+    await unregisterPush();
     const refreshToken = await getRefreshToken();
     if (refreshToken) {
       // Best effort: the local sign-out happens even if the server cannot be reached.
