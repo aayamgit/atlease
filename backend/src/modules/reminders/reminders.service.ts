@@ -44,6 +44,19 @@ export async function resolvePayLink(token: string): Promise<PayContext> {
   return { m, actor: idOf(link.createdBy), studentId: idOf(link.studentId), hostelId: idOf(link.hostelId) };
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthName = (ym: string, full: boolean) => `${(full ? FULL_MONTHS : MONTHS)[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+
+/** "January 2027" for one month, "Nov 2026 to Jan 2027" for several (fits a 30-character SMS variable). */
+export function monthsLabel(months: string[]): string {
+  const sorted = [...months].sort();
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  if (!first || !last) return '';
+  return first === last ? monthName(first, true) : `${monthName(first, false)} to ${monthName(last, false)}`;
+}
+
 const rupees = (paise: number) => (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 /**
@@ -58,7 +71,7 @@ export async function sendReminders(
 ): Promise<ReminderResultDTO> {
   const today = options.today ?? todayISO();
   const scope = financeScope(m, input.hostelId);
-  const owing = await Invoice.aggregate<{ _id: Types.ObjectId; due: number }>([
+  const owing = await Invoice.aggregate<{ _id: Types.ObjectId; due: number; months: string[] }>([
     {
       $match: {
         ...scope,
@@ -71,9 +84,9 @@ export async function sendReminders(
     { $addFields: { day: { $ifNull: ['$periodFrom', '$issueDate'] } } },
     // Bills for this month and earlier; next month's are not due yet.
     { $match: { day: { $lte: endOfMonth(today) } } },
-    { $group: { _id: '$studentId', due: { $sum: '$balance' } } },
+    { $group: { _id: '$studentId', due: { $sum: '$balance' }, months: { $addToSet: { $substrCP: ['$day', 0, 7] } } } },
   ]);
-  const dueBy = new Map(owing.map((r) => [idOf(r._id), r.due]));
+  const dueBy = new Map(owing.map((r) => [idOf(r._id), r]));
 
   const students = await Student.find({ _id: { $in: owing.map((r) => r._id) }, status: { $in: REMINDED_STATUSES } })
     .select('name phone hostelId')
@@ -99,7 +112,9 @@ export async function sendReminders(
 
   for (const student of students) {
     if (!student.hostelId) continue;
-    const due = dueBy.get(idOf(student._id)) ?? 0;
+    const owed = dueBy.get(idOf(student._id));
+    const due = owed?.due ?? 0;
+    const month = monthsLabel(owed?.months ?? []);
     // The automatic run claims the day for this tenant first, so a second server skips them.
     let log = null;
     if (options.auto) {
@@ -130,7 +145,7 @@ export async function sendReminders(
     let smsState: 'sent' | 'failed' | 'skipped' = 'skipped';
     if (wantSms && sms.canSendReminders) {
       try {
-        await sms.sendReminder(student.phone, { name: firstName, amount: rupees(due), hostel, link });
+        await sms.sendReminder(student.phone, { name: firstName, amount: rupees(due), month, hostel, link });
         smsState = 'sent';
       } catch (err) {
         logger.warn({ err, studentId: idOf(student._id) }, 'Reminder SMS failed');
@@ -144,7 +159,7 @@ export async function sendReminders(
     if (wantPush && userId) {
       const push = await sendPushToUsers([userId], {
         title: 'Rent due',
-        body: `Rs ${rupees(due)} is due at ${hostel}. Tap to pay by cash or online.`,
+        body: `Rs ${rupees(due)} for ${month} is due at ${hostel}. Tap to pay by cash or online.`,
         data: { type: 'rent_due', url: link },
       });
       pushed = push.sent;

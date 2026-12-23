@@ -6,6 +6,8 @@ import { logger } from '../../lib/logger';
 export interface ReminderSms {
   name: string;
   amount: string;
+  /** Which month(s) the rent is for, e.g. "January 2027" or "Nov 2026 to Jan 2027". */
+  month: string;
   hostel: string;
   link: string;
 }
@@ -18,11 +20,16 @@ export interface SmsProvider {
   sendReminder(phone: string, reminder: ReminderSms): Promise<void>;
 }
 
-/** Fills {name}, {amount}, {hostel} and {link} into a reminder template. */
+/** Fills {name}, {amount}, {month}, {hostel} and {link} into a reminder template. */
 export const fillReminder = (template: string, r: ReminderSms) =>
-  template.replaceAll('{name}', r.name).replaceAll('{amount}', r.amount).replaceAll('{hostel}', r.hostel).replaceAll('{link}', r.link);
+  template
+    .replaceAll('{name}', r.name)
+    .replaceAll('{amount}', r.amount)
+    .replaceAll('{month}', r.month)
+    .replaceAll('{hostel}', r.hostel)
+    .replaceAll('{link}', r.link);
 
-const DEV_REMINDER_TEXT = 'Hi {name}, your rent of Rs {amount} at {hostel} is due. Pay by cash or online: {link} - atLease';
+const DEV_REMINDER_TEXT = 'Hi {name}, your rent of Rs {amount} for {month} at {hostel} is due. Pay by cash or online: {link} - atLease';
 
 /** Development only: prints the OTP to the API logs instead of sending an SMS. */
 const consoleProvider: SmsProvider = {

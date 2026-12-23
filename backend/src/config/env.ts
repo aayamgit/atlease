@@ -61,8 +61,8 @@ const schema = z
     /** e.g. "{otp} is your OTP for Atlease. Valid for 10 minutes." */
     SMS_OTP_TEMPLATE: z.string().optional(),
     /**
-     * Rent reminder SMS: its own DLT template and id. The text may use {name}, {amount}, {hostel}
-     * and {link}. Without both, reminders go by app notification only.
+     * Rent reminder SMS: its own DLT template and id. The text may use {name}, {amount}, {month},
+     * {hostel} and {link}. Without both, reminders go by app notification only.
      */
     SMS_REMINDER_TEMPLATE: z.string().optional(),
     SMS_REMINDER_TEMPLATE_ID: z.string().optional(),

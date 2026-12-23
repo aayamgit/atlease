@@ -2,7 +2,7 @@ import { todayISO, type CashRequestDTO, type InvitePaymentDTO, type MonthlyColle
 import { describe, expect, it, vi } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
 import { getSmsProvider, type ReminderSms } from '../src/modules/auth/sms';
-import { runAutoReminders } from '../src/modules/reminders/reminders.service';
+import { monthsLabel, runAutoReminders } from '../src/modules/reminders/reminders.service';
 import { api, bearer, createOwner, setupHostel, studentInput, TEST_OTP } from './helpers';
 
 describe('rent reminders with a payment link', () => {
@@ -31,6 +31,7 @@ describe('rent reminders with a payment link', () => {
     expect(result).toMatchObject({ tenants: 1, sms: { sent: 1, failed: 0, skipped: 0 }, smsReady: true });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.reminder).toMatchObject({ name: 'Owing', amount: '6,500' });
+    expect(sent[0]!.reminder.month).toMatch(/^[A-Z][a-z]+ \d{4}$/);
     await api().post('/v1/collections/reminders').set(bearer(owner.token)).send({ channels: [] }).expect(400);
     // The due list says when each tenant was last reminded, and the card shows the latest.
     const reminded = (await api().get('/v1/collections/monthly').set(bearer(owner.token)).expect(200)).body.data as MonthlyCollectionDTO;
@@ -80,5 +81,11 @@ describe('rent reminders with a payment link', () => {
     // The next hourly run that day sends nothing new.
     expect(await runAutoReminders(third, 11)).toBe(0);
     spy.mockRestore();
+  });
+
+  it('names the month or the range of months owed', () => {
+    expect(monthsLabel(['2027-01'])).toBe('January 2027');
+    expect(monthsLabel(['2027-01', '2026-11', '2026-12'])).toBe('Nov 2026 to Jan 2027');
+    expect(monthsLabel(['2027-01', '2026-11']).length).toBeLessThanOrEqual(30);
   });
 });
