@@ -101,8 +101,13 @@ export async function createInvite(
     );
     if (!created) throw new Error('Invite was not created');
     // Keep the bed only if it is still free: two links for one bed cannot both win.
+    // A vacant bed, or one the owner kept by hand (no admission or link behind it).
     const held = await Bed.updateOne(
-      { _id: bed._id, status: 'available', deletedAt: null },
+      {
+        _id: bed._id,
+        deletedAt: null,
+        $or: [{ status: 'available' }, { status: 'reserved', currentStudentId: null, heldForInviteId: null }],
+      },
       { $set: { status: 'reserved', heldForInviteId: created._id, note: `Admission link sent to ${input.name}` } },
       { session },
     );

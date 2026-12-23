@@ -221,6 +221,11 @@ export async function addBed(hostel: HostelDoc, roomId: string) {
 }
 
 const MANUAL_STATUSES: readonly BedStatus[] = MANUAL_BED_STATUSES;
+/**
+ * A bed nobody holds: a manual status, no tenant and no form link keeping it. Only such beds can be
+ * changed by hand or deleted (a reserved bed may be an admission's or a link's, which this excludes).
+ */
+const FREE_BED = { status: { $in: MANUAL_STATUSES }, currentStudentId: null, heldForInviteId: null };
 
 const bedAssignedError = () =>
   conflict('This bed is assigned to a student. Transfer or check out the student first.', 'BED_ASSIGNED');
@@ -234,7 +239,7 @@ export async function updateBed(hostel: HostelDoc, bedId: string, input: UpdateB
   const filter: Record<string, unknown> = { _id: bedId, hostelId: hostel._id, deletedAt: null };
   // Changing the status is only allowed while no student holds the bed. Checked atomically,
   // so it cannot race with an admission.
-  if (input.status !== undefined) filter.status = { $in: MANUAL_STATUSES };
+  if (input.status !== undefined) Object.assign(filter, FREE_BED);
 
   const bed = await Bed.findOneAndUpdate(filter, { $set: set }, { returnDocument: 'after' }).lean();
   if (!bed) {
@@ -251,7 +256,13 @@ export async function updateBed(hostel: HostelDoc, bedId: string, input: UpdateB
 export async function removeRoom(hostel: HostelDoc, roomId: string): Promise<{ number: string }> {
   const room = await Room.findOne({ _id: roomId, hostelId: hostel._id }).lean();
   if (!room) throw notFound('Room');
-  if (await Bed.exists({ roomId: room._id, deletedAt: null, status: { $nin: MANUAL_STATUSES } })) {
+  if (
+    await Bed.exists({
+      roomId: room._id,
+      deletedAt: null,
+      $or: [{ status: { $nin: MANUAL_STATUSES } }, { currentStudentId: { $ne: null } }, { heldForInviteId: { $ne: null } }],
+    })
+  ) {
     throw conflict(`Room ${room.number} has tenants. Move them or check them out first.`, 'ROOM_IN_USE');
   }
   if (await BedAllocation.exists({ roomId: room._id })) {
@@ -269,7 +280,7 @@ export async function removeRoom(hostel: HostelDoc, roomId: string): Promise<{ n
 
 export async function removeBed(hostel: HostelDoc, bedId: string): Promise<void> {
   const removed = await Bed.findOneAndUpdate(
-    { _id: bedId, hostelId: hostel._id, deletedAt: null, status: { $in: MANUAL_STATUSES } },
+    { _id: bedId, hostelId: hostel._id, deletedAt: null, ...FREE_BED },
     { $set: { deletedAt: new Date(), status: 'blocked' } },
   );
   if (removed) return;

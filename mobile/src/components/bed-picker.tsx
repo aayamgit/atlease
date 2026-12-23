@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useHostels, useRooms } from '@/lib/queries';
 import { useRoleBase } from '@/lib/roles';
 import { BED_COLORS, BED_STATUS_LABEL } from '@/screens/hostel-detail-screen';
+import { isHandReserved } from './bed-actions-sheet';
 
 const LEGEND: readonly BedStatus[] = ['available', 'occupied', 'reserved', 'maintenance'];
 
@@ -101,7 +102,8 @@ export function BedPicker({ visible, onClose }: { visible: boolean; onClose: () 
                   <View style={styles.beds}>
                     {room.beds.map((bed) => {
                       const c = BED_COLORS[bed.status];
-                      const ok = bed.status === 'available';
+                      // Vacant, or kept by hand for someone (the tenant being added may be that person).
+                      const ok = room.status === 'active' && (bed.status === 'available' || isHandReserved(bed));
                       return (
                         <Pressable
                           key={bed.id}

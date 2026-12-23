@@ -11,6 +11,7 @@ import { MaxContentWidth } from '@/constants/theme';
 import { api, ApiError } from '@/lib/api';
 import { useFloors, useHostel, useRooms } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
+import { BedActionsSheet, isHandReserved } from '@/components/bed-actions-sheet';
 
 export const BED_STATUS_LABEL: Record<BedStatus, string> = {
   available: 'Vacant',
@@ -99,6 +100,8 @@ export default function HostelDetailScreen() {
     enabled: canAdmit,
   });
   const [pickRoom, setPickRoom] = useState(false);
+  /** The bed whose options sheet is open. */
+  const [actionBed, setActionBed] = useState<{ room: RoomDTO; bed: BedDTO } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const refresh = async () => {
@@ -174,23 +177,25 @@ export default function HostelDetailScreen() {
           ],
         );
     }
-    if (bed.status === 'available' && canAdmit) {
-      return () =>
-        router.push({
-          pathname: `${base}/hostel/[hostelId]/admit`,
-          params: {
-            hostelId,
-            bedId: bed.id,
-            bedLabel: bed.label,
-            roomNumber: room.number,
-            bedCode: bed.code,
-            rent: String(bed.rentOverride ?? room.monthlyRent),
-            caution: String(room.cautionMoney),
-          },
-        });
-    }
+    // Managers get the options sheet: reserve, rent, maintenance, block, delete, add tenant.
+    if (canManageRooms) return () => setActionBed({ room, bed });
+    if ((bed.status === 'available' || isHandReserved(bed)) && room.status === 'active' && canAdmit) return () => admit(room, bed);
     return undefined;
   };
+
+  const admit = (room: RoomDTO, bed: BedDTO) =>
+    router.push({
+      pathname: `${base}/hostel/[hostelId]/admit`,
+      params: {
+        hostelId,
+        bedId: bed.id,
+        bedLabel: bed.label,
+        roomNumber: room.number,
+        bedCode: bed.code,
+        rent: String(bed.rentOverride ?? room.monthlyRent),
+        caution: String(room.cautionMoney),
+      },
+    });
 
   const h = hostel.data;
   const loading = hostel.isLoading || floors.isLoading || rooms.isLoading;
@@ -239,7 +244,9 @@ export default function HostelDetailScreen() {
                   <View style={styles.hint}>
                     <SymbolView name={icon('info.circle', 'info')} size={22} tintColor={C.muted} />
                     <Text style={[styles.hintText, styles.hintWrap]}>
-                      Tap a vacant bed to admit a student.{canManageRooms ? ' Press and hold a bed to delete it.' : ''}
+                      {canManageRooms
+                        ? 'Tap a bed to add a tenant, reserve it, change its rent or status. Tap ✎ to edit a room.'
+                        : 'Tap a vacant bed to admit a student.'}
                     </Text>
                   </View>
                 ) : null}
@@ -261,6 +268,16 @@ export default function HostelDetailScreen() {
                       <View style={styles.roomTop}>
                         <Text style={styles.roomNumber}>Room {room.number}</Text>
                         <Text style={styles.rent}>{formatINR(room.monthlyRent)}/bed</Text>
+                        {canManageRooms ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Edit room ${room.number}`}
+                            hitSlop={10}
+                            onPress={() => router.push(`${base}/hostel/${hostelId}/room/${room.id}`)}
+                            style={({ pressed }) => [styles.trash, pressed && styles.pressed]}>
+                            <SymbolView name={icon('pencil', 'edit')} size={20} tintColor={C.navy} />
+                          </Pressable>
+                        ) : null}
                         {canManageRooms ? (
                           <Pressable
                             accessibilityRole="button"
@@ -314,6 +331,17 @@ export default function HostelDetailScreen() {
           </View>
         </View>
       ) : null}
+
+      <BedActionsSheet
+        hostelId={hostelId}
+        room={actionBed?.room ?? null}
+        bed={actionBed?.bed ?? null}
+        canManage={canManageRooms}
+        canAdmit={canAdmit}
+        onClose={() => setActionBed(null)}
+        onAdmit={admit}
+        onDelete={confirmDeleteBed}
+      />
 
       <Modal visible={pickRoom} transparent animationType="fade" onRequestClose={() => setPickRoom(false)}>
         <Pressable style={styles.backdrop} onPress={() => setPickRoom(false)}>

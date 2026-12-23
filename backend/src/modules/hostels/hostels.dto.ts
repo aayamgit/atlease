@@ -78,6 +78,7 @@ export interface BedLike {
   rentOverride?: Maybe<number>;
   note?: Maybe<string>;
   currentStudentId?: Maybe<Types.ObjectId>;
+  heldForInviteId?: Types.ObjectId | null | undefined;
 }
 
 export function toHostelDTO(h: HostelLike): HostelDTO {
@@ -145,6 +146,7 @@ export function toBedDTO(b: BedLike, studentNames: ReadonlyMap<string, string> =
     rentOverride: b.rentOverride ?? null,
     note: b.note ?? null,
     student: studentId ? { id: studentId, name: studentNames.get(studentId) ?? 'Student' } : null,
+    heldForLink: Boolean(b.heldForInviteId),
   };
 }
 

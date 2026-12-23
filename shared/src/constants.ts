@@ -275,7 +275,11 @@ export const BED_STATUSES = ['available', 'occupied', 'reserved', 'maintenance',
 export type BedStatus = (typeof BED_STATUSES)[number];
 
 /** Statuses staff may set by hand. The others change only through admission, transfer and checkout. */
-export const MANUAL_BED_STATUSES = ['available', 'maintenance', 'blocked'] as const;
+/**
+ * Statuses the owner can set by hand. "reserved" here keeps a bed for someone without a form or
+ * admission (a hold); beds reserved by an admission or a form link are not changed this way.
+ */
+export const MANUAL_BED_STATUSES = ['available', 'reserved', 'maintenance', 'blocked'] as const;
 export type ManualBedStatus = (typeof MANUAL_BED_STATUSES)[number];
 
 export const STUDENT_STATUSES = [

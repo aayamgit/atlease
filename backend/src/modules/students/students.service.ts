@@ -188,6 +188,11 @@ export async function admitStudent(
       await Bed.updateOne({ _id: bed._id }, { $set: { status: 'available', heldForInviteId: null } }, { session });
       bed.status = 'available';
     }
+    // A bed the owner kept by hand (no admission or link behind it) can be given to this tenant.
+    if (bed.status === 'reserved' && !bed.currentStudentId && !bed.heldForInviteId) {
+      await Bed.updateOne({ _id: bed._id }, { $set: { status: 'available' }, $unset: { note: 1 } }, { session });
+      bed.status = 'available';
+    }
     if (bed.status !== 'available') throw conflict('This bed is not available', 'BED_NOT_AVAILABLE');
     const room = await Room.findById(bed.roomId).session(session);
     if (!room || room.status !== 'active') {

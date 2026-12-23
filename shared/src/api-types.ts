@@ -210,6 +210,8 @@ export interface BedDTO {
   rentOverride: number | null;
   note: string | null;
   student: { id: string; name: string } | null;
+  /** Kept for an admission form link (not by hand). */
+  heldForLink: boolean;
 }
 
 export interface RoomDTO {
