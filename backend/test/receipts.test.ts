@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
 import { getSmsProvider, type ReceiptSms } from '../src/modules/auth/sms';
 import { notifyPaymentReceived } from '../src/modules/billing/receipt-notify';
+import { amountInWords } from '../src/modules/billing/receipt-pdf';
 import { api, bearer, createOwner, setupHostel, studentInput } from './helpers';
 
 describe('payment received: message and receipt PDF', () => {
@@ -49,5 +50,11 @@ describe('payment received: message and receipt PDF', () => {
     await api().post(`/v1/payments/${receipt.id}/void`).set(bearer(owner.token)).send({ reason: 'Entered twice' }).expect(200);
     expect(await notifyPaymentReceived(receipt.id)).toMatchObject({ sms: 'skipped' });
     spy.mockRestore();
+  });
+
+  it('writes amounts in Indian words', () => {
+    expect(amountInWords(1_150_000)).toBe('Eleven Thousand Five Hundred Rupees Only');
+    expect(amountInWords(12_345_678_950)).toBe('Twelve Crore Thirty Four Lakh Fifty Six Thousand Seven Hundred Eighty Nine Rupees and Fifty Paise Only');
+    expect(amountInWords(100)).toBe('One Rupee Only');
   });
 });
