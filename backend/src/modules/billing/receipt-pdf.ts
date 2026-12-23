@@ -1,9 +1,13 @@
 /**
- * A payment receipt as a PDF, for the tenant to download from the link in their message. Laid out
- * like a printed hostel fee receipt: bordered page, hostel name, receipt number and date, room and
- * month, a Sr. No. / Particulars / Amount table, the amount in words, payment mode and a PAID stamp.
+ * A payment receipt as a PDF, for the tenant to download from the link in their message.
+ * Navy header with the hostel, "Hostel fee receipt" with a PAID badge, receipt number and time,
+ * tenant, room, bed and fee month, the bills paid, the total in rupees and in words, how it was
+ * paid, and an atLease footer. Uses the bundled Inter font, which has the rupee sign.
  */
 import { formatPhone, PAYMENT_MODE_LABELS, type PaymentMode } from '@atlease/shared';
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { AppError } from '../../lib/errors';
 import { idOf } from '../../lib/ids';
@@ -13,22 +17,28 @@ import { Bed, Hostel } from '../../models/property';
 import { Student } from '../../models/residents';
 
 const NAVY = '#1F2266';
-const YELLOW = '#FCD34D';
-const SOFT = '#EEF1F9';
+const NAVY_DARK = '#171A4F';
+const NAVY_LIGHT = '#2E3488';
+const YELLOW = '#FCC419';
 const INK = '#16194A';
-const GREY = '#5D6178';
-const RED = '#C81E1E';
-const GREEN = '#15803D';
+const GREY = '#6B7085';
+const LINE = '#E1E4EE';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-// The built-in PDF fonts have no rupee sign, so amounts read "Rs 6,500".
+/**
+ * The fonts folder: backend/assets/fonts, found from src/modules/billing (dev, tests) or from
+ * dist (the built server).
+ */
+const here = dirname(fileURLToPath(import.meta.url));
+const FONT_DIR = [resolve(here, '../../../assets/fonts'), resolve(here, '../assets/fonts')].find((d) => existsSync(resolve(d, 'Inter-regular.ttf')));
+
 const money = (paise: number) => (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
 const monthName = (iso: string) => `${FULL_MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const shortMonth = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
-const istDate = (d: Date) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
-const istTime = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const istDateTime = (d: Date) =>
+  `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}`;
 
 /** "ASYN-101-A" → room "101", bed "A". */
 function roomAndBed(label: string): { room: string; bed: string } {
@@ -67,14 +77,20 @@ export function amountInWords(paise: number): string {
 
 type Bill = { kind: string; number: string; periodFrom?: string | null; periodTo?: string | null; issueDate: string; items: { description: string }[] };
 
-/** One table line per bill paid: what it was for, with its month. */
-function billLabel(bill: Bill | undefined): string {
-  if (!bill) return 'Hostel fees';
-  if (bill.kind === 'caution') return 'Caution money (refundable deposit)';
+const lastDayOf = (iso: string) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0)).getUTCDate();
+
+/** One table line per bill paid: a title and, under it, what it covers. */
+function billLine(bill: Bill | undefined): { title: string; detail: string } {
+  if (!bill) return { title: 'Hostel fees', detail: '' };
+  if (bill.kind === 'caution') return { title: 'Caution money', detail: 'Refundable deposit' };
   if (bill.kind === 'rent' && bill.periodFrom && bill.periodTo) {
-    return `Hostel rent: ${monthName(bill.periodFrom)} (${day(bill.periodFrom)} to ${day(bill.periodTo)})`;
+    const fullMonth =
+      bill.periodFrom.slice(8, 10) === '01' &&
+      bill.periodFrom.slice(0, 7) === bill.periodTo.slice(0, 7) &&
+      Number(bill.periodTo.slice(8, 10)) === lastDayOf(bill.periodTo);
+    return { title: 'Hostel rent', detail: fullMonth ? monthName(bill.periodFrom) : `${day(bill.periodFrom)} to ${day(bill.periodTo)} ${bill.periodTo.slice(0, 4)}` };
   }
-  return `${bill.items[0]?.description ?? 'Charges'}: ${monthName(bill.issueDate)}`;
+  return { title: bill.items[0]?.description ?? 'Charges', detail: monthName(bill.issueDate) };
 }
 
 /** The month(s) a payment was for: "December 2026", or "Oct 2026 to Dec 2026", or "Deposit". */
@@ -102,163 +118,152 @@ export async function receiptPdf(token: string): Promise<{ pdf: Buffer; filename
   const billById = new Map(bills.map((b) => [idOf(b._id), b as Bill]));
   const hostelName = hostel?.name ?? 'Hostel';
   const place = bed?.label ? roomAndBed(bed.label) : null;
+  const voided = payment.status === 'void';
 
   const doc = new PDFDocument({ size: 'A5', margin: 0, info: { Title: `Receipt ${payment.receiptNumber}`, Author: hostelName } });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
 
+  // Inter when bundled (it has ₹); the built-in Helvetica otherwise, with "Rs".
+  const hasInter = Boolean(FONT_DIR);
+  if (FONT_DIR) {
+    for (const w of ['regular', 'medium', 'semibold', 'bold']) doc.registerFont(w, resolve(FONT_DIR, `Inter-${w}.ttf`));
+  } else {
+    doc.registerFont('regular', 'Helvetica');
+    doc.registerFont('medium', 'Helvetica');
+    doc.registerFont('semibold', 'Helvetica-Bold');
+    doc.registerFont('bold', 'Helvetica-Bold');
+  }
+  const rupee = hasInter ? '₹' : 'Rs ';
+
   const W = doc.page.width;
   const H = doc.page.height;
-  const M = 22; // outer border inset
-  const L = M + 14; // content left
-  const R = W - M - 14; // content right
+  const L = 24;
+  const R = W - 24;
   const CW = R - L;
+  const t = (font: string, size: number, color: string) => doc.font(font).fontSize(size).fillColor(color);
 
-  // Double border, navy and yellow.
-  doc.lineWidth(2.5).strokeColor(NAVY).rect(M, M, W - 2 * M, H - 2 * M).stroke();
-  doc.lineWidth(1).strokeColor(YELLOW).rect(M + 4, M + 4, W - 2 * M - 8, H - 2 * M - 8).stroke();
-
-  // Header: hostel name, address and phones, centred.
-  let y = M + 16;
-  doc.font('Helvetica-Bold').fontSize(18).fillColor(NAVY).text(hostelName, L, y, { width: CW, align: 'center' });
-  y = doc.y + 2;
+  // Header: navy band with a yellow line under it, a house, the hostel name and address.
+  const grad = doc.linearGradient(0, 0, W, 84);
+  grad.stop(0, NAVY_DARK).stop(1, NAVY_LIGHT);
+  doc.rect(0, 0, W, 84).fill(grad);
+  doc.rect(0, 84, W, 2.5).fill(YELLOW);
+  const hx = L;
+  const hy = 24;
+  doc.lineWidth(2.6).lineJoin('round').lineCap('round').strokeColor(YELLOW);
+  doc.moveTo(hx, hy + 16).lineTo(hx + 18, hy).lineTo(hx + 36, hy + 16).stroke();
+  doc.moveTo(hx + 4.5, hy + 13).lineTo(hx + 4.5, hy + 36).lineTo(hx + 31.5, hy + 36).lineTo(hx + 31.5, hy + 13).stroke();
+  doc.rect(hx + 13.5, hy + 25, 9, 11).stroke();
+  doc.lineWidth(1.8).rect(hx + 10.5, hy + 15, 3.4, 3.4).stroke().rect(hx + 22.1, hy + 15, 3.4, 3.4).stroke();
+  const tx = hx + 54;
+  t('bold', 18, '#FFFFFF').text(hostelName, tx, 24, { width: R - tx, lineBreak: false, ellipsis: true });
   const address = [hostel?.address?.line1, hostel?.address?.line2, hostel?.address?.city, hostel?.address?.state, hostel?.address?.pincode]
     .filter(Boolean)
     .join(', ');
-  if (address) {
-    doc.font('Helvetica').fontSize(7.5).fillColor(GREY).text(address, L, y, { width: CW, align: 'center' });
-    y = doc.y + 1;
-  }
   const phones = hostel?.contactPhones?.length ? hostel.contactPhones : hostel?.contactPhone ? [hostel.contactPhone] : [];
-  const contact = [phones.map((p) => `Ph: ${formatPhone(p)}`).join(', '), hostel?.email].filter(Boolean).join('  |  ');
-  if (contact) {
-    doc.font('Helvetica').fontSize(7.5).fillColor(GREY).text(contact, L, y, { width: CW, align: 'center' });
-    y = doc.y + 1;
+  t('regular', 8, '#D9DCF2').text(address, tx, 50, { width: R - tx, lineBreak: false, ellipsis: true });
+  if (phones.length) t('regular', 8, '#D9DCF2').text(phones.map((p) => formatPhone(p)).join(', '), tx, 62, { width: R - tx, lineBreak: false });
+
+  // Title and status badge.
+  let y = 104;
+  t('bold', 15, INK).text('Hostel fee receipt', L, y);
+  const badge = voided ? { text: 'CANCELLED', bg: '#FDE2E2', fg: '#B91C1C', w: 70 } : { text: '✓  PAID', bg: '#DCFCE7', fg: '#15803D', w: 52 };
+  doc.roundedRect(R - badge.w, y - 1, badge.w, 19, 9.5).fill(badge.bg);
+  t('semibold', 8.5, badge.fg).text(badge.text, R - badge.w, y + 4.2, { width: badge.w, align: 'center', characterSpacing: 0.4 });
+
+  // Receipt number and time.
+  y = 136;
+  t('regular', 8, GREY).text('Receipt no.', L, y);
+  t('regular', 8, GREY).text('Payment date & time', L, y, { width: CW, align: 'right' });
+  t('semibold', 10, INK).text(payment.receiptNumber, L, y + 11);
+  t('semibold', 10, INK).text(istDateTime(payment.paidAt), L, y + 11, { width: CW, align: 'right' });
+  y = 168;
+  doc.lineWidth(0.6).strokeColor('#C9CDDB').dash(2, { space: 2 }).moveTo(L, y).lineTo(R, y).stroke().undash();
+
+  // Tenant, room, bed; mobile, member ID, fee month.
+  const col = [L, L + 167, L + 274];
+  const fact = (x: number, top: number, label: string, value: string, big: boolean, width: number) => {
+    t('regular', 8, GREY).text(label, x, top);
+    t(big ? 'bold' : 'semibold', big ? 13 : 10.5, big ? NAVY : INK).text(value, x, top + 11, { width, lineBreak: false, ellipsis: true });
+  };
+  y = 182;
+  fact(col[0]!, y, 'Received from', student?.name ?? 'Tenant', true, 160);
+  fact(col[1]!, y, 'Room no.', place?.room ?? '-', true, 100);
+  fact(col[2]!, y, 'Bed', place?.bed || '-', true, R - col[2]!);
+  y = 218;
+  fact(col[0]!, y, 'Mobile', student?.phone ? formatPhone(student.phone) : '-', false, 160);
+  fact(col[1]!, y, 'Member ID', student?.memberCode ?? '-', false, 100);
+  fact(col[2]!, y, 'Fee month', monthsFor(bills as Bill[], payment.unallocated > 0), false, R - col[2]!);
+
+  // Bills paid.
+  y = 256;
+  doc.roundedRect(L, y, CW, 23, 6).fill('#EEF2FB');
+  t('semibold', 8.5, NAVY).text('Particulars', L + 8, y + 7.5);
+  t('semibold', 8.5, NAVY).text(`Amount (${hasInter ? '₹' : 'Rs'})`, L, y + 7.5, { width: CW - 8, align: 'right' });
+  y += 23;
+  const lines = payment.allocations.map((a) => ({ ...billLine(billById.get(idOf(a.invoiceId))), amount: a.amount }));
+  if (payment.unallocated > 0) lines.push({ title: 'Advance', detail: 'Adjusted in the next bills', amount: payment.unallocated });
+  // Tighter rows when many bills were paid at once, so it stays on one page.
+  const rowH = lines.length > 4 ? Math.max(24, 150 / lines.length) : 38;
+  for (const line of lines) {
+    const mid = y + rowH / 2;
+    t('semibold', 9.5, INK).text(line.title, L + 8, line.detail ? mid - 10 : mid - 5.5, { width: CW - 110, lineBreak: false, ellipsis: true });
+    if (line.detail) t('regular', 8, GREY).text(line.detail, L + 8, mid + 1.5, { width: CW - 110, lineBreak: false, ellipsis: true });
+    t('semibold', 9.5, INK).text(money(line.amount), L, mid - 5.5, { width: CW - 8, align: 'right' });
+    y += rowH;
+    doc.lineWidth(0.6).strokeColor(LINE).moveTo(L, y).lineTo(R, y).stroke();
   }
 
-  // "HOSTEL FEES RECEIPT" pill.
-  y += 6;
-  const pillW = 150;
-  doc.roundedRect((W - pillW) / 2, y, pillW, 18, 9).fill(NAVY);
-  doc.font('Helvetica-Bold').fontSize(9).fillColor(YELLOW).text('HOSTEL FEES RECEIPT', (W - pillW) / 2, y + 5, { width: pillW, align: 'center' });
-  y += 28;
+  // Total paid.
+  y += 1;
+  doc.rect(L, y, CW, 36).fill('#FFF3CD');
+  doc.rect(L, y, 3, 36).fill(YELLOW);
+  t('semibold', 10, INK).text('Total paid', L + 12, y + 12.5);
+  t('bold', 17, NAVY).text(`${rupee}${money(payment.amount)}`, L, y + 8.5, { width: CW - 8, align: 'right' });
+  y += 46;
+  t('regular', 8.5, GREY).text(amountInWords(payment.amount), L, y, { width: CW });
+  y = doc.y + 10;
+  doc.lineWidth(0.6).strokeColor(LINE).moveTo(L, y).lineTo(R, y).stroke();
 
-  // Receipt No. (red) and date.
-  doc.font('Helvetica').fontSize(9).fillColor(GREY).text('Receipt No.', L, y);
-  doc.font('Helvetica-Bold').fontSize(11).fillColor(RED).text(payment.receiptNumber, L + 56, y - 1.5);
-  const when = `${istDate(payment.paidAt)}, ${istTime(payment.paidAt)}`;
-  doc.font('Helvetica').fontSize(9).fillColor(GREY).text('Date:', R - 120, y, { width: 30 });
-  doc.font('Helvetica-Bold').fontSize(9).fillColor(INK).text(when, R - 92, y, { width: 92, align: 'right' });
-  y += 20;
+  // How it was paid.
+  y += 12;
+  const mode = payment.mode === 'cashfree' ? 'Online (Cashfree)' : (PAYMENT_MODE_LABELS[payment.mode as PaymentMode] ?? payment.mode);
+  t('regular', 8, GREY).text('Payment method', L, y);
+  t('semibold', 10, INK).text(mode, L, y + 11, { width: 140, lineBreak: false, ellipsis: true });
+  t('regular', 8, GREY).text('Transaction reference', L + 143, y);
+  t('semibold', 10, INK).text(payment.reference ?? '-', L + 143, y + 11, { width: 130, lineBreak: false, ellipsis: true });
+  t('regular', 8, GREY).text('Received by', L, y, { width: CW, align: 'right' });
+  t('semibold', 10, INK).text(collector?.name ?? '-', L + 160, y + 11, { width: CW - 160, align: 'right', lineBreak: false, ellipsis: true });
 
-  // Filled-in lines, like a printed receipt.
-  const field = (label: string, value: string, x: number, w: number, labelW: number) => {
-    doc.font('Helvetica').fontSize(9).fillColor(GREY).text(label, x, y, { width: labelW });
-    doc.font('Helvetica-Bold').fontSize(9.5).fillColor(INK).text(value, x + labelW, y - 0.5, { width: w - labelW, lineBreak: false, ellipsis: true });
-    doc.lineWidth(0.5).strokeColor('#B9BED6').dash(1.5, { space: 1.5 }).moveTo(x + labelW, y + 11).lineTo(x + w, y + 11).stroke().undash();
-  };
-  const half = CW / 2 - 6;
-  const right = L + half + 12;
-  field('Received from', student?.name ?? 'Tenant', L, CW, 72);
-  y += 18;
-  field('Room No.', place?.room ?? '-', L, half, 54);
-  field('Bed', place?.bed || '-', right, half, 54);
-  y += 18;
-  field('Month', monthsFor(bills as Bill[], payment.unallocated > 0), L, half, 54);
-  field('Member ID', student?.memberCode ?? '-', right, half, 54);
-  y += 18;
-  field('Mobile', student?.phone ? formatPhone(student.phone) : '-', L, half, 54);
-  field('Paid by', payment.mode === 'cashfree' ? 'Online (Cashfree)' : (PAYMENT_MODE_LABELS[payment.mode as PaymentMode] ?? payment.mode), right, half, 54);
-  y += 22;
-
-  // Sr. No. | Particulars | Amount table.
-  const c1 = 36;
-  const c3 = 80;
-  const c2 = CW - c1 - c3;
-  const rowH = 20;
-  const cell = (text: string, x: number, w: number, opts: { bold?: boolean; color?: string; align?: 'left' | 'center' | 'right'; size?: number } = {}) => {
-    doc
-      .font(opts.bold ? 'Helvetica-Bold' : 'Helvetica')
-      .fontSize(opts.size ?? 8.5)
-      .fillColor(opts.color ?? INK)
-      .text(text, x + 6, y + (rowH - (opts.size ?? 8.5)) / 2 + 0.5, { width: w - 12, align: opts.align ?? 'left', lineBreak: false, ellipsis: true });
-  };
-  const gridRow = (fill?: string) => {
-    if (fill) doc.rect(L, y, CW, rowH).fill(fill);
-    doc.lineWidth(0.7).strokeColor(NAVY).rect(L, y, CW, rowH).stroke();
-    doc.moveTo(L + c1, y).lineTo(L + c1, y + rowH).moveTo(L + c1 + c2, y).lineTo(L + c1 + c2, y + rowH).stroke();
-  };
-
-  gridRow(NAVY);
-  cell('S.No.', L, c1, { bold: true, color: '#FFFFFF', align: 'center', size: 8 });
-  cell('Particulars', L + c1, c2, { bold: true, color: '#FFFFFF' });
-  cell('Amount (Rs.)', L + c1 + c2, c3, { bold: true, color: '#FFFFFF', align: 'right' });
-  y += rowH;
-
-  const lines = payment.allocations.map((a) => ({ label: billLabel(billById.get(idOf(a.invoiceId))), amount: a.amount }));
-  if (payment.unallocated > 0) lines.push({ label: 'Advance (adjusted in next bills)', amount: payment.unallocated });
-  // At least four rows, so the table looks like a printed form.
-  while (lines.length < 4) lines.push({ label: '', amount: -1 });
-  lines.forEach((line, i) => {
-    gridRow(i % 2 ? SOFT : undefined);
-    if (line.amount >= 0) {
-      cell(String(i + 1), L, c1, { align: 'center' });
-      cell(line.label, L + c1, c2);
-      cell(money(line.amount), L + c1 + c2, c3, { align: 'right' });
-    }
-    y += rowH;
-  });
-
-  gridRow(YELLOW);
-  cell('Total', L + c1, c2, { bold: true, align: 'right', size: 10 });
-  cell(money(payment.amount), L + c1 + c2, c3, { bold: true, align: 'right', size: 10 });
-  y += rowH + 10;
-
-  // Amount in words, reference, who took it.
-  const note = (label: string, value: string, labelW: number, color = INK) => {
-    doc.font('Helvetica').fontSize(9).fillColor(GREY).text(label, L, y);
-    doc.font('Helvetica-Bold').fontSize(9).fillColor(color).text(value, L + labelW, y - 0.3, { width: CW - labelW });
-    y = doc.y + 5;
-  };
-  note('In Words:', amountInWords(payment.amount), 48, NAVY);
-  if (payment.reference) note('Reference:', payment.reference, 48);
-  if (collector?.name) note('Received by:', collector.name, 56);
-
-  // PAID stamp (left) and signatory (right), above the footer.
-  const bottom = H - M - 40;
-  const stampX = L + 44;
-  const stampY = bottom - 40;
-  const voided = payment.status === 'void';
-  const stampColor = voided ? RED : GREEN;
-  doc.save();
-  doc.opacity(0.85).lineWidth(2).strokeColor(stampColor).circle(stampX, stampY, 30).stroke();
-  doc.lineWidth(0.8).circle(stampX, stampY, 25).stroke();
-  doc.rotate(-12, { origin: [stampX, stampY] });
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(voided ? 9 : 14)
-    .fillColor(stampColor)
-    .text(voided ? 'CANCELLED' : 'PAID', stampX - 30, stampY - (voided ? 5 : 8), { width: 60, align: 'center' });
-  doc.font('Helvetica').fontSize(6).text(istDate(payment.paidAt), stampX - 30, stampY + 8, { width: 60, align: 'center' });
-  doc.restore();
-
-  doc.lineWidth(0.7).strokeColor(INK).moveTo(R - 120, bottom - 14).lineTo(R, bottom - 14).stroke();
-  doc.font('Helvetica-Bold').fontSize(8).fillColor(INK).text(`For ${hostelName}`, R - 150, bottom - 10, { width: 150, align: 'right' });
-  doc.font('Helvetica').fontSize(7.5).fillColor(GREY).text('Authorised Signatory', R - 150, bottom, { width: 150, align: 'right' });
+  // Thanks and signatory, above the footer.
+  const footerTop = H - 38;
+  const signY = footerTop - 44;
+  t('regular', 9.5, INK).text(voided ? 'This receipt was cancelled.' : 'Thank you for your payment.', L, signY + 12);
+  doc.lineWidth(0.7).strokeColor('#9AA0B5').moveTo(R - 140, signY).lineTo(R, signY).stroke();
+  t('semibold', 9, INK).text(`For ${hostelName}`, R - 180, signY + 6, { width: 180, align: 'right', lineBreak: false, ellipsis: true });
+  t('regular', 8, GREY).text('Authorised signatory', R - 180, signY + 19, { width: 180, align: 'right' });
 
   if (voided) {
     doc.save();
     doc.rotate(-30, { origin: [W / 2, H / 2] });
-    doc.font('Helvetica-Bold').fontSize(54).fillColor(RED).opacity(0.14).text('CANCELLED', 0, H / 2 - 28, { width: W, align: 'center' });
+    t('bold', 54, '#DC2626').opacity(0.12).text('CANCELLED', 0, H / 2 - 30, { width: W, align: 'center' });
     doc.restore();
+    doc.opacity(1);
   }
 
-  // Footer band.
-  doc.rect(M + 4, H - M - 26, W - 2 * M - 8, 22).fill(NAVY);
-  doc.font('Helvetica').fontSize(6.5).fillColor('#D9DCF2').opacity(1);
-  doc.text('Computer generated receipt, valid without signature.', L, H - M - 22, { width: CW, align: 'center', lineBreak: false });
-  doc.text('Powered by atLease, a product of AAYAM Career Institute Pvt Ltd.', L, H - M - 13, { width: CW, align: 'center', lineBreak: false });
+  // Footer: grey band, notes on the left, "Powered by atLease" on the right.
+  doc.rect(0, footerTop, W, 38).fill('#F3F4F8');
+  t('regular', 7, GREY).text('Computer-generated receipt. Valid without a signature.', L, footerTop + 10, { lineBreak: false });
+  t('regular', 7, GREY).text('A product of AAYAM Career Institute Pvt. Ltd.', L, footerTop + 20, { lineBreak: false });
+  t('bold', 12, NAVY);
+  const atW = doc.widthOfString('at');
+  const leaseW = doc.widthOfString('Lease');
+  const brandX = R - atW - leaseW;
+  doc.text('at', brandX, footerTop + 12, { lineBreak: false });
+  t('bold', 12, '#B7860B').text('Lease', brandX + atW, footerTop + 12, { lineBreak: false });
+  t('regular', 7.5, GREY);
+  doc.text('Powered by', brandX - doc.widthOfString('Powered by') - 5, footerTop + 15.5, { lineBreak: false });
   doc.end();
 
   // Receipt numbers have slashes (RCPT/2026-27/00001), which file names cannot.

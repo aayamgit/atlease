@@ -33,6 +33,8 @@ COPY mobile/package.json mobile/
 RUN npm ci --workspace @atlease/backend --omit=dev --ignore-scripts && npm cache clean --force
 # The build bundles shared/ into dist, so only the compiled backend is copied.
 COPY --from=build /app/backend/dist backend/dist
+# Fonts for receipt PDFs (Inter has the rupee sign).
+COPY backend/assets backend/assets
 USER node
 EXPOSE 8080
 CMD ["node", "backend/dist/index.js"]

@@ -32,6 +32,8 @@ describe('payment received: message and receipt PDF', () => {
     expect(pdf.headers['content-type']).toBe('application/pdf');
     expect(pdf.headers['content-disposition']).toMatch(/filename="Receipt-RCPT-[0-9-]+\.pdf"/);
     expect((pdf.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
+    // The bundled Inter font is used (it has the rupee sign).
+    expect((pdf.body as Buffer).toString('latin1')).toContain('Inter');
     // One page only.
     expect((pdf.body as Buffer).toString('latin1').match(/\/Type \/Page\b/g)).toHaveLength(1);
     if (process.env.SAVE_RECEIPT_PDF) writeFileSync(process.env.SAVE_RECEIPT_PDF, pdf.body as Buffer);
