@@ -1,7 +1,8 @@
-import { type CreatedInviteDTO, type RoomDTO } from '@atlease/shared';
+import { todayISO, type CreatedInviteDTO, type ReminderResultDTO, type RoomDTO } from '@atlease/shared';
+import { startOfMonth } from '../src/lib/dates';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../src/config/env';
-import { api, bearer, createOwner, nextPhone, setupHostel } from './helpers';
+import { api, bearer, createOwner, nextPhone, setupHostel, studentInput } from './helpers';
 
 describe('admission link on WhatsApp', () => {
   afterEach(() => {
@@ -59,5 +60,32 @@ describe('admission link on WhatsApp', () => {
     // The provider refusing it shows as an error, not a silent success.
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ success: false, error: 'template not found' }), { status: 200 }));
     expect((await send(token).expect(502)).body.error.code).toBe('WHATSAPP_FAILED');
+  });
+
+  it('sends rent reminders on WhatsApp with name, hostel, month, amount and the pay link', async () => {
+    const owner = await createOwner();
+    const { hostel, rooms } = await setupHostel(owner.token);
+    await api()
+      .post(`/v1/hostels/${hostel.id}/admissions`)
+      .set(bearer(owner.token))
+      .send({ student: studentInput({ name: 'Om Prakash' }), bedId: (rooms as RoomDTO[])[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()), expectedCheckoutDate: '2099-12-31' })
+      .expect(201);
+    const remind = () => api().post('/v1/collections/reminders').set(bearer(owner.token)).send({ channels: ['whatsapp'] }).expect(200);
+
+    // Not set up: skipped and said so.
+    expect((await remind()).body.data as ReminderResultDTO).toMatchObject({ whatsappReady: false, whatsapp: { sent: 0, skipped: 1 } });
+
+    env.WHATSAPP_API_URL = 'https://crmapi.example.test/whatsapp/waba/v1/messages';
+    env.WHATSAPP_API_KEY = 'test-key';
+    const calls: Array<Record<string, any>> = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      calls.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ message: { queue_id: 'q-2', message_status: 'queued' } }), { status: 200 });
+    });
+    expect((await remind()).body.data as ReminderResultDTO).toMatchObject({ whatsappReady: true, whatsapp: { sent: 1, failed: 0 } });
+    const [body, button] = calls[0]!.template.components;
+    expect(calls[0]!.template.name).toBe('payment_reminder');
+    expect(body.parameters.map((p: { text: string }) => p.text)).toEqual(['Om', 'Sunrise Boys Hostel', expect.stringMatching(/^[A-Z][a-z]+ \d{4}$/), '6,500']);
+    expect(button.parameters[0].text).toMatch(/^[A-Za-z0-9_-]{22}$/);
   });
 });

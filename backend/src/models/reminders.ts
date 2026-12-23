@@ -32,6 +32,7 @@ const reminderLogSchema = new Schema(
     auto: { type: Boolean, required: true },
     amount: { type: Number, required: true },
     sms: { type: String, enum: ['sent', 'failed', 'skipped'], required: true },
+    whatsapp: { type: String, enum: ['sent', 'failed', 'skipped'], default: 'skipped' },
     push: { type: Number, default: 0 },
     sentBy: { type: ObjectId, ref: 'User' },
   },

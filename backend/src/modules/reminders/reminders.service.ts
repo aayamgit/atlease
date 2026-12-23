@@ -21,6 +21,7 @@ import { getSmsProvider } from '../auth/sms';
 import type { PayContext } from '../billing/payment-page';
 import { financeScope } from '../billing/queries';
 import { sendPushToUsers } from '../notifications/push.service';
+import { sendWhatsAppTemplate, whatsappReady } from '../notifications/whatsapp';
 
 /** A reminder's link works this long. */
 const LINK_DAYS = 15;
@@ -102,11 +103,15 @@ export async function sendReminders(
 
   const sms = getSmsProvider();
   const wantSms = input.channels.includes('sms');
+  const wantWhatsApp = input.channels.includes('whatsapp');
+  const waReady = whatsappReady();
   const wantPush = input.channels.includes('push');
   const result: ReminderResultDTO = {
     tenants: 0,
     sms: { sent: 0, failed: 0, skipped: 0 },
     smsReady: sms.canSendReminders,
+    whatsapp: { sent: 0, failed: 0, skipped: 0 },
+    whatsappReady: waReady,
     push: { sent: 0, enabled: true },
   };
 
@@ -142,6 +147,22 @@ export async function sendReminders(
     const firstName = student.name.trim().split(/\s+/)[0] ?? student.name;
     result.tenants++;
 
+    let waState: 'sent' | 'failed' | 'skipped' = 'skipped';
+    if (wantWhatsApp && waReady) {
+      try {
+        await sendWhatsAppTemplate(student.phone, {
+          name: env.WHATSAPP_REMINDER_TEMPLATE,
+          body: [firstName, hostel, month, rupees(due)],
+          button: token,
+        });
+        waState = 'sent';
+      } catch (err) {
+        logger.warn({ err, studentId: idOf(student._id) }, 'Reminder WhatsApp failed');
+        waState = 'failed';
+      }
+    }
+    result.whatsapp[waState]++;
+
     let smsState: 'sent' | 'failed' | 'skipped' = 'skipped';
     if (wantSms && sms.canSendReminders) {
       try {
@@ -167,7 +188,7 @@ export async function sendReminders(
       if (!push.enabled) result.push.enabled = false;
     }
 
-    const fields = { amount: due, sms: smsState, push: pushed };
+    const fields = { amount: due, sms: smsState, whatsapp: waState, push: pushed };
     if (log) await ReminderLog.updateOne({ _id: log._id }, { $set: fields });
     else await ReminderLog.create({ organizationId: m.organizationId, studentId: student._id, date: today, auto: false, sentBy: actorUserId, ...fields });
   }
@@ -180,7 +201,7 @@ const istHour = (now = new Date()) =>
 
 /**
  * Every morning from the 1st to the 8th, each business's tenants who owe money get a reminder by
- * SMS and notification, sent in the owner's name. Safe to run every hour and on several servers.
+ * WhatsApp, SMS and notification, sent in the owner's name. Safe to run every hour and on several servers.
  */
 export async function runAutoReminders(today = todayISO(), hour = istHour()): Promise<number> {
   const day = Number(today.slice(8, 10));
@@ -193,7 +214,7 @@ export async function runAutoReminders(today = todayISO(), hour = istHour()): Pr
       if (!owner) continue;
       const m = await loadMembershipContext(idOf(owner._id), idOf(owner.userId));
       if (!m) continue;
-      const result = await sendReminders(m, idOf(owner.userId), { channels: ['sms', 'push'] }, { auto: true, today });
+      const result = await sendReminders(m, idOf(owner.userId), { channels: ['whatsapp', 'sms', 'push'] }, { auto: true, today });
       reminded += result.tenants;
     } catch (err) {
       logger.error({ err, organizationId: idOf(org._id) }, 'Automatic rent reminders failed');

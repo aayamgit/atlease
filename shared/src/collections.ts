@@ -82,5 +82,8 @@ export interface ReminderResultDTO {
   sms: { sent: number; failed: number; skipped: number };
   /** False while reminder SMS has no DLT template: SMS is skipped. */
   smsReady: boolean;
+  whatsapp: { sent: number; failed: number; skipped: number };
+  /** False while WhatsApp is not set up on the server. */
+  whatsappReady: boolean;
   push: { sent: number; enabled: boolean };
 }

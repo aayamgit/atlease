@@ -110,14 +110,14 @@ export const paymentsQuerySchema = paginationSchema.extend({
   mode: z.enum(PAYMENT_MODES).optional(),
 });
 
-/** Ways a rent reminder can go. WhatsApp comes later. */
-export const REMINDER_CHANNELS = ['sms', 'push'] as const;
+/** Ways a rent reminder can go. */
+export const REMINDER_CHANNELS = ['whatsapp', 'sms', 'push'] as const;
 export type ReminderChannel = (typeof REMINDER_CHANNELS)[number];
 
 /** Send rent reminders with a payment link to tenants who owe money (all of them, or the ones chosen). */
 export const sendRemindersSchema = z.object({
   hostelId: objectIdSchema.optional(),
-  channels: z.array(z.enum(REMINDER_CHANNELS)).min(1, 'Choose SMS or notification'),
+  channels: z.array(z.enum(REMINDER_CHANNELS)).min(1, 'Choose WhatsApp, SMS or notification'),
   studentIds: z.array(objectIdSchema).min(1).max(500).optional(),
 });
 export type SendRemindersInput = z.infer<typeof sendRemindersSchema>;
