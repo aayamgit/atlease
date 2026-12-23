@@ -19,6 +19,7 @@ export default function LoginPage() {
   const [business, setBusiness] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const run = async (action: () => Promise<void>) => {
@@ -41,7 +42,14 @@ export default function LoginPage() {
       return;
     }
     void run(async () => {
-      await api.post<OtpRequestResponseDTO>('/v1/auth/otp/request', { phone: normalized });
+      try {
+        await api.post<OtpRequestResponseDTO>('/v1/auth/otp/request', { phone: normalized });
+        setNotice(null);
+      } catch (err) {
+        // Too soon for a new OTP: the one sent a moment ago still works, so go on to typing it.
+        if (!(err instanceof ApiError && err.status === 429)) throw err;
+        setNotice(`${err.message} You can use the OTP sent earlier.`);
+      }
       setPhone(normalized);
       setStep('otp');
     });
@@ -95,6 +103,7 @@ export default function LoginPage() {
           <form onSubmit={verify} className="mt-6 flex flex-col gap-4">
             <h1 className="text-lg font-semibold">Enter OTP</h1>
             <p className="text-sm text-slate-600">Sent to {formatPhone(phone)}</p>
+            {notice && <p className="text-sm text-amber-700">{notice}</p>}
             <input
               className={`${input} tracking-[0.5em]`}
               value={code}
