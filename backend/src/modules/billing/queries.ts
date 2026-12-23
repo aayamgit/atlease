@@ -10,7 +10,9 @@ import {
   type ReceiptDTO,
   type StudentAccountDTO,
 } from '@atlease/shared';
+import { randomBytes } from 'node:crypto';
 import type { Types } from 'mongoose';
+import { env } from '../../config/env';
 import { canAccessHostel, type MembershipContext } from '../../lib/auth-context';
 import { daysBetween, endOfMonth, istDayStart } from '../../lib/dates';
 import { notFound } from '../../lib/errors';
@@ -94,12 +96,25 @@ async function toReceiptDTOs(payments: PaymentRecord[]): Promise<ReceiptDTO[]> {
     status: p.status,
     voidReason: p.voidInfo?.reason ?? null,
     createdAt: p.createdAt.toISOString(),
+    pdfUrl: p.receiptToken ? receiptPdfUrl(p.receiptToken) : null,
   }));
 }
 
+/** The website link that serves a receipt's PDF. */
+export const receiptPdfUrl = (token: string) => `${env.PUBLIC_WEB_URL.replace(/\/$/, '')}/r/${token}`;
+
 export async function getReceiptDTO(organizationId: string, paymentId: string): Promise<ReceiptDTO> {
-  const payment = await Payment.findOne({ _id: paymentId, organizationId }).lean();
+  let payment = await Payment.findOne({ _id: paymentId, organizationId }).lean();
   if (!payment) throw notFound('Receipt');
+  // Receipts made before PDF links get their secret the first time they are opened.
+  if (!payment.receiptToken) {
+    payment = await Payment.findOneAndUpdate(
+      { _id: payment._id },
+      { $set: { receiptToken: randomBytes(12).toString('base64url') } },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!payment) throw notFound('Receipt');
+  }
   const [receipt] = await toReceiptDTOs([payment]);
   if (!receipt) throw notFound('Receipt');
   return receipt;

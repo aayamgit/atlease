@@ -66,6 +66,12 @@ const schema = z
      */
     SMS_REMINDER_TEMPLATE: z.string().optional(),
     SMS_REMINDER_TEMPLATE_ID: z.string().optional(),
+    /**
+     * Payment received SMS with the receipt link: its own DLT template and id. The text may use
+     * {name}, {amount}, {month}, {hostel}, {receipt} and {link}. Without both, no receipt SMS.
+     */
+    SMS_RECEIPT_TEMPLATE: z.string().optional(),
+    SMS_RECEIPT_TEMPLATE_ID: z.string().optional(),
     /** 2 = transactional on most SMSGatewayHub accounts; some accounts use "OTP". */
     SMS_CHANNEL: z.string().default('2'),
     /** Route id from the SMSGatewayHub panel, if the account needs one. */

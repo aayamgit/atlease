@@ -17,6 +17,7 @@ import { allocate, applyCredit, recalcInvoice } from './ledger';
 import { assignMemberCode } from '../members/member-codes';
 import { nextDocumentNumber } from './numbering';
 import { getInvoiceDTO, getReceiptDTO } from './queries';
+import { afterPayment } from './receipt-notify';
 
 /** A student the member may handle money for (their hostel is accessible). */
 async function accessibleStudent(m: MembershipContext, studentId: string) {
@@ -66,6 +67,8 @@ export async function collectPayment(
     await assignMemberCode(student._id, student.hostelId, session);
     return idOf(payment._id);
   });
+  // "Payment received" with the receipt link, in the background.
+  afterPayment(paymentId);
   return getReceiptDTO(m.organizationId, paymentId);
 }
 

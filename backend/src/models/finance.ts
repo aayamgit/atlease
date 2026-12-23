@@ -8,6 +8,7 @@ import {
   PAYMENT_MODES,
   PAYMENT_STATUSES,
 } from '@atlease/shared';
+import { randomBytes } from 'node:crypto';
 import { model, Schema, type HydratedDocument, type InferSchemaType, type Types } from 'mongoose';
 
 const { ObjectId } = Schema.Types;
@@ -112,6 +113,8 @@ const paymentSchema = new Schema(
     /** Not yet used against any invoice (advance / credit). */
     unallocated: { type: Number, default: 0, required: true, min: 0 },
     status: { type: String, enum: PAYMENT_STATUSES, default: 'success', required: true },
+    /** Secret for the public receipt PDF link (/r/<token>): 16 characters, fits one DLT SMS variable. */
+    receiptToken: { type: String, default: () => randomBytes(12).toString('base64url') },
     voidInfo: {
       reason: { type: String },
       by: { type: ObjectId, ref: 'User' },
@@ -128,6 +131,7 @@ const paymentSchema = new Schema(
   { timestamps: true },
 );
 paymentSchema.index({ organizationId: 1, receiptNumber: 1 }, { unique: true });
+paymentSchema.index({ receiptToken: 1 }, { unique: true, partialFilterExpression: { receiptToken: { $type: 'string' } } });
 // A gateway payment is recorded once, however many times Cashfree notifies us.
 paymentSchema.index(
   { 'gateway.cfPaymentId': 1 },

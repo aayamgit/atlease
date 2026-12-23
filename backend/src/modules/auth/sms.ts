@@ -12,9 +12,23 @@ export interface ReminderSms {
   link: string;
 }
 
+/** What goes into a payment received SMS. */
+export interface ReceiptSms {
+  name: string;
+  amount: string;
+  month: string;
+  hostel: string;
+  /** Receipt number, e.g. RCPT-2026-00012. */
+  receipt: string;
+  link: string;
+}
+
 export interface SmsProvider {
   readonly name: string;
   sendOtp(phone: string, code: string): Promise<void>;
+  /** False when no DLT template for receipts is set up: no receipt SMS then. */
+  readonly canSendReceipts: boolean;
+  sendReceipt(phone: string, receipt: ReceiptSms): Promise<void>;
   /** False when no DLT template for reminders is set up: reminders then skip SMS. */
   readonly canSendReminders: boolean;
   sendReminder(phone: string, reminder: ReminderSms): Promise<void>;
@@ -29,6 +43,18 @@ export const fillReminder = (template: string, r: ReminderSms) =>
     .replaceAll('{hostel}', r.hostel)
     .replaceAll('{link}', r.link);
 
+/** Fills {name}, {amount}, {month}, {hostel}, {receipt} and {link} into a receipt template. */
+export const fillReceipt = (template: string, r: ReceiptSms) =>
+  template
+    .replaceAll('{name}', r.name)
+    .replaceAll('{amount}', r.amount)
+    .replaceAll('{month}', r.month)
+    .replaceAll('{hostel}', r.hostel)
+    .replaceAll('{receipt}', r.receipt)
+    .replaceAll('{link}', r.link);
+
+const DEV_RECEIPT_TEXT = 'Hi {name}, we received Rs {amount} for {month} at {hostel}. Receipt {receipt}: {link} - atLease';
+
 const DEV_REMINDER_TEXT = 'Hi {name}, your rent of Rs {amount} for {month} at {hostel} is due. Pay by cash or online: {link} - atLease';
 
 /** Development only: prints the OTP to the API logs instead of sending an SMS. */
@@ -40,6 +66,10 @@ const consoleProvider: SmsProvider = {
   canSendReminders: true,
   async sendReminder(phone, reminder) {
     logger.warn({ phone }, `[console SMS] ${fillReminder(env.SMS_REMINDER_TEMPLATE ?? DEV_REMINDER_TEXT, reminder)}`);
+  },
+  canSendReceipts: true,
+  async sendReceipt(phone, receipt) {
+    logger.warn({ phone }, `[console SMS] ${fillReceipt(env.SMS_RECEIPT_TEMPLATE ?? DEV_RECEIPT_TEXT, receipt)}`);
   },
 };
 
@@ -54,6 +84,9 @@ export interface SmsGatewayHubConfig {
   /** DLT-registered reminder text and its template id, when set up. */
   reminderTemplate?: string | undefined;
   reminderTemplateId?: string | undefined;
+  /** DLT-registered payment received text and its template id, when set up. */
+  receiptTemplate?: string | undefined;
+  receiptTemplateId?: string | undefined;
   channel: string;
   route?: string | undefined;
 }
@@ -102,6 +135,11 @@ export function smsGatewayHubProvider(config: SmsGatewayHubConfig): SmsProvider 
       if (!config.reminderTemplate || !config.reminderTemplateId) throw new AppError(503, 'SMS_NOT_SET_UP', 'Reminder SMS is not set up yet.');
       await send(phone, fillReminder(config.reminderTemplate, reminder), config.reminderTemplateId, 'reminder');
     },
+    canSendReceipts: Boolean(config.receiptTemplate && config.receiptTemplateId),
+    async sendReceipt(phone, receipt) {
+      if (!config.receiptTemplate || !config.receiptTemplateId) throw new AppError(503, 'SMS_NOT_SET_UP', 'Receipt SMS is not set up yet.');
+      await send(phone, fillReceipt(config.receiptTemplate, receipt), config.receiptTemplateId, 'receipt');
+    },
   };
 }
 
@@ -123,6 +161,8 @@ export function getSmsProvider(): SmsProvider {
         template: env.SMS_OTP_TEMPLATE ?? '',
         reminderTemplate: env.SMS_REMINDER_TEMPLATE,
         reminderTemplateId: env.SMS_REMINDER_TEMPLATE_ID,
+        receiptTemplate: env.SMS_RECEIPT_TEMPLATE,
+        receiptTemplateId: env.SMS_RECEIPT_TEMPLATE_ID,
         channel: env.SMS_CHANNEL,
         route: env.SMS_ROUTE,
       });

@@ -2,7 +2,7 @@ import { formatINR, PAYMENT_MODE_LABELS, type ReceiptDTO } from '@atlease/shared
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Share, StyleSheet } from 'react-native';
+import { Linking, Share, StyleSheet } from 'react-native';
 import { AppText, Badge, Button, Card, ErrorState, InlineError, ListRow, LoadingState, Screen, TextField } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { confirmAction } from '@/lib/confirm';
@@ -86,10 +86,16 @@ export default function ReceiptScreen() {
         {receipt.voidReason ? <ListRow title="Cancelled because" subtitle={receipt.voidReason} /> : null}
       </Card>
 
+      {receipt.pdfUrl ? (
+        <Button title="Download receipt (PDF)" onPress={() => void Linking.openURL(receipt.pdfUrl!)} />
+      ) : null}
       <Button
         title="Share receipt"
         variant="secondary"
-        onPress={() => void Share.share({ message: receiptText(receipt, membership?.organization.name ?? 'Atlease') })}
+        onPress={() => {
+          const text = receiptText(receipt, membership?.organization.name ?? 'Atlease');
+          void Share.share({ message: receipt.pdfUrl ? `${text}\nReceipt PDF: ${receipt.pdfUrl}` : text });
+        }}
       />
 
       {canVoid && receipt.status === 'success' && receipt.mode !== 'cashfree' ? (

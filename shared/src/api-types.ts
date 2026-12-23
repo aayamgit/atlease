@@ -292,6 +292,8 @@ export interface ReceiptDTO {
   status: PaymentStatus;
   voidReason: string | null;
   createdAt: string;
+  /** Public link to the receipt PDF, to download or share. */
+  pdfUrl: string | null;
 }
 
 export interface StudentAccountDTO {

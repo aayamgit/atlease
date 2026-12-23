@@ -21,6 +21,7 @@ import { allocate } from '../billing/ledger';
 import { assignMemberCode } from '../members/member-codes';
 import { nextDocumentNumber } from '../billing/numbering';
 import { getReceiptDTO } from '../billing/queries';
+import { afterPayment } from '../billing/receipt-notify';
 import {
   checkCashfreeCredentials,
   createCashfreeOrder,
@@ -227,7 +228,7 @@ async function recordGatewayPayment(order: GatewayOrderDoc, cfPayment: CashfreeP
     const existing = await Payment.findOne({ 'gateway.cfPaymentId': cfPaymentId }).select('_id').lean();
     if (existing) return idOf(existing._id);
     try {
-      return await withTransaction(async (session) => {
+      const paymentId = await withTransaction(async (session) => {
         const student = await Student.findById(order.studentId).select('currentStayId').session(session).lean();
         const paidAt = cfPayment.payment_completion_time ?? cfPayment.payment_time;
         const payment = new Payment({
@@ -255,6 +256,9 @@ async function recordGatewayPayment(order: GatewayOrderDoc, cfPayment: CashfreeP
         await assignMemberCode(order.studentId, order.hostelId, session);
         return idOf(payment._id);
       });
+      // Recorded just now (not by the racing webhook or check): send "payment received".
+      afterPayment(paymentId);
+      return paymentId;
     } catch (err) {
       // The webhook and the app's check raced: the other one recorded it. Look again.
       if (!isDuplicateKeyError(err)) throw err;
