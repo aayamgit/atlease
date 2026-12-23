@@ -8,6 +8,8 @@ import {
   transferBedSchema,
   updateStudentSchema,
   type StudentHomeDTO,
+  type MessMenuDTO,
+  type StudentMessMenuDTO,
 } from '@atlease/shared';
 import express, { Router } from 'express';
 import { audit } from '../../lib/audit';
@@ -18,6 +20,7 @@ import { sniffDocumentType, storage, storageKey } from '../../lib/storage';
 import { parse } from '../../lib/validate';
 import { requirePermission, requireRole } from '../../middleware/auth';
 import { getHostel } from '../../middleware/hostel-scope';
+import { MessMenu } from '../../models/daily';
 import { Bed, Floor, Hostel, Room } from '../../models/property';
 import { Stay, Student } from '../../models/residents';
 import { toHostelDTO } from '../hostels/hostels.dto';
@@ -134,6 +137,21 @@ studentsRouter.post('/:studentId/checkout', requirePermission('student.checkout'
 
 export const studentSelfRouter = Router();
 studentSelfRouter.use(requireRole('student'));
+
+/** The weekly mess menu of the tenant's hostel; nothing when it serves no food. */
+studentSelfRouter.get('/mess/menu', async (req, res) => {
+  const m = getMembership(req);
+  const student = m.studentId ? await Student.findOne({ _id: m.studentId, organizationId: m.organizationId }).select('hostelId').lean() : null;
+  const hostel = student?.hostelId ? await Hostel.findById(student.hostelId).select('name messEnabled').lean() : null;
+  const on = Boolean(hostel) && hostel?.messEnabled !== false;
+  const menu = on && hostel ? await MessMenu.findOne({ hostelId: hostel._id }).lean() : null;
+  const data: StudentMessMenuDTO = {
+    messEnabled: on,
+    hostelName: hostel?.name ?? null,
+    menu: on && hostel ? { hostelId: idOf(hostel._id), days: (menu?.days ?? {}) as MessMenuDTO['days'], updatedAt: menu?.updatedAt?.toISOString() ?? null } : null,
+  };
+  res.json({ data });
+});
 
 studentSelfRouter.get('/home', async (req, res) => {
   const m = getMembership(req);

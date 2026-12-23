@@ -25,6 +25,8 @@ export interface HostelFormState {
   name: string;
   unitType: UnitType | null;
   category: HostelCategory | null;
+  /** Does the place serve food? Turns the mess (menu, meals) on. */
+  mess: 'yes' | 'no' | null;
   totalRooms: string;
   totalBeds: string;
   line1: string;
@@ -49,6 +51,7 @@ export const emptyHostelForm = (phone = ''): HostelFormState => ({
   name: '',
   unitType: null,
   category: null,
+  mess: null,
   totalRooms: '',
   totalBeds: '',
   line1: '',
@@ -92,6 +95,7 @@ export function validateHostelForm(
     category: f.category ?? undefined,
     totalRooms: toCount(f.totalRooms),
     totalBeds: toCount(f.totalBeds),
+    ...(f.mess ? { messEnabled: f.mess === 'yes' } : {}),
     address: anyAddress
       ? {
           line1: f.line1,
@@ -105,8 +109,10 @@ export function validateHostelForm(
     email: f.email.trim() || undefined,
     website: f.website.trim() || undefined,
   });
-  if (parsed.success) return { ok: true, hostel: parsed.data };
+  if (parsed.success && f.mess) return { ok: true, hostel: parsed.data };
   const errors: Record<string, string> = {};
+  if (!f.mess) errors.messEnabled = 'Choose whether food is served';
+  if (parsed.success) return { ok: false, errors };
   for (const issue of parsed.error.issues) {
     const key = issue.path.map(String).join('.');
     errors[key] ??= key === 'address.state' ? 'Choose a state' : issue.message;
@@ -120,6 +126,7 @@ export function formFromHostel(h: HostelDTO): HostelFormState {
     name: h.name,
     unitType: h.unitType,
     category: h.category,
+    mess: h.messEnabled ? 'yes' : 'no',
     totalRooms: h.totalRooms ? String(h.totalRooms) : '',
     totalBeds: h.totalBeds ? String(h.totalBeds) : '',
     line1: h.address?.line1 ?? '',
@@ -183,6 +190,16 @@ export function HostelFormFields({
       <FormSection title="Hostel details">
         <TextField label="Hostel name" value={f.name} onChangeText={(v) => set('name', v)} placeholder="e.g. Aashiyana Boys Hostel" error={errors.name} />
         <OptionGroup label="Unit type" options={UNIT_OPTIONS} value={f.unitType} onChange={(v) => set('unitType', v)} error={errors.unitType} />
+        <OptionGroup
+          label="Mess / food included?"
+          options={[
+            { value: 'yes', label: 'Yes, food is served' },
+            { value: 'no', label: 'No mess' },
+          ]}
+          value={f.mess}
+          onChange={(v) => set('mess', v)}
+          error={errors.messEnabled}
+        />
         <OptionGroup label="For" options={CATEGORY_OPTIONS} value={f.category} onChange={(v) => set('category', v)} error={errors.category} />
       </FormSection>
 

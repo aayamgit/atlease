@@ -46,6 +46,8 @@ const hostelSchema = new Schema(
     /** What the owner told us the place has. Real rooms and beds are added separately. */
     totalRooms: { type: Number },
     totalBeds: { type: Number },
+    /** Serves food: the mess (menu, meals) is on. Places made before this question default to yes. */
+    messEnabled: { type: Boolean, default: true },
     photos: [
       new Schema(
         {

@@ -48,7 +48,11 @@ function mealNow(): Meal {
 /** Weekly menu and who ate each meal, for one hostel at a time. */
 export default function MessScreen() {
   const canManage = useCan('mess.manage');
-  const { hostels, hostelId, setHostelId, loading } = useHostelChoice();
+  const choice = useHostelChoice();
+  // Only hostels that serve food have a mess.
+  const hostels = choice.hostels.filter((h) => h.messEnabled);
+  const hostelId = hostels.some((h) => h.id === choice.hostelId) ? choice.hostelId : (hostels[0]?.id ?? null);
+  const { setHostelId, loading } = choice;
   const [tab, setTab] = useState<Tab>(canManage ? 'meals' : 'menu');
 
   return (
@@ -61,7 +65,7 @@ export default function MessScreen() {
       ) : !hostelId ? (
         <Screen edges={['left', 'right']}>
           <Stack.Screen options={{ title: 'Mess' }} />
-          <EmptyState title="No hostel yet" message="Add a hostel first." />
+          <EmptyState title="No mess" message="None of your hostels serves food. Turn on “Mess / food included” in a hostel’s details to use the mess." />
         </Screen>
       ) : tab === 'menu' ? (
         <MenuTab key={hostelId} hostelId={hostelId} header={<Header {...{ hostels, hostelId, setHostelId, tab, setTab, canManage }} />} />
@@ -95,11 +99,14 @@ function Header({
         <Segments
           options={[
             { value: 'meals', label: 'Today’s meals' },
-            { value: 'menu', label: 'Weekly menu' },
+            { value: 'menu', label: 'Menu' },
           ]}
           value={tab}
           onChange={setTab}
         />
+      ) : null}
+      {canManage && tab === 'meals' ? (
+        <Button title="✎  Add / edit menu" variant="secondary" onPress={() => setTab('menu')} />
       ) : null}
     </>
   );
@@ -236,6 +243,10 @@ function MealsTab({ hostelId, header }: { hostelId: string; header: ReactNode })
           </AppText>
           <AppText variant="subheading">{query.data.menu}</AppText>
         </View>
+      ) : query.data ? (
+        <AppText variant="caption" color="warning">
+          No menu set for {MEAL_LABELS[meal]} on this day. Tap “Add / edit menu” above to add it.
+        </AppText>
       ) : null}
 
       {query.isLoading ? (

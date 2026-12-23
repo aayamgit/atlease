@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HEADER_NAVY } from '@/components/app-header';
 import { useRoleBase } from '@/lib/roles';
 import { useAuth } from '@/providers/auth-provider';
+import { useHostels } from '@/lib/queries';
 
 const icon = (ios: string, android: string) => ({ ios, android, web: android }) as SymbolViewProps['name'];
 
@@ -40,6 +41,8 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
       },
     ]);
 
+  // The mess is only for hostels that serve food.
+  const messSomewhere = (useHostels().data ?? []).some((h) => h.messEnabled);
   const items: Array<{ key: string; label: string; icon: SymbolViewProps['name']; href: Href; show: boolean }> = [
     { key: 'account', label: 'My profile', icon: icon('person.crop.circle', 'account_circle'), href: `${base}/more`, show: true },
     { key: 'hostels', label: 'Hostels', icon: icon('building.2', 'apartment'), href: '/owner/properties', show: isOwner },
@@ -47,7 +50,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
     { key: 'payments', label: 'Payments', icon: icon('creditcard', 'credit_card'), href: `${base}/collections`, show: can('payment.read') },
     { key: 'staff', label: 'Staff', icon: icon('person.3', 'groups'), href: '/owner/staff', show: isOwner },
     { key: 'expenses', label: 'Expenses', icon: icon('doc.text', 'receipt_long'), href: '/owner/expenses', show: isOwner },
-    { key: 'mess', label: 'Mess', icon: icon('fork.knife', 'restaurant'), href: `${base}/mess`, show: can('mess.manage') },
+    { key: 'mess', label: 'Mess', icon: icon('fork.knife', 'restaurant'), href: `${base}/mess`, show: can('mess.manage') && messSomewhere },
     { key: 'inout', label: 'In / Out', icon: icon('arrow.left.arrow.right', 'swap_horiz'), href: `${base}/in-out`, show: can('attendance.manage') },
     { key: 'add', label: 'Add hostel / PG', icon: icon('plus.circle', 'add_business'), href: '/owner/hostel/new', show: isOwner },
   ];

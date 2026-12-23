@@ -35,6 +35,7 @@ export interface HostelLike {
   website?: Maybe<string>;
   totalRooms?: Maybe<number>;
   totalBeds?: Maybe<number>;
+  messEnabled?: Maybe<boolean>;
   photos?: Maybe<ReadonlyArray<{ _id: Types.ObjectId; category?: Maybe<HostelPhotoCategory> }>>;
   rules?: Maybe<{
     checkInTime?: Maybe<string>;
@@ -92,6 +93,7 @@ export function toHostelDTO(h: HostelLike): HostelDTO {
     category: h.category,
     totalRooms: h.totalRooms ?? null,
     totalBeds: h.totalBeds ?? null,
+    messEnabled: h.messEnabled ?? true,
     photos: (h.photos ?? []).map((p) => ({
       id: idOf(p._id),
       category: p.category ?? 'exterior',

@@ -68,6 +68,8 @@ export const createHostelSchema = z
     website: websiteSchema.optional(),
     totalRooms: declaredRoomsSchema.optional(),
     totalBeds: declaredBedsSchema.optional(),
+    /** Whether the place serves food: turns the mess (menu, meals) on for it. */
+    messEnabled: z.boolean().optional(),
     rules: hostelRulesSchema.prefault({}),
   })
   .refine(capacityMakesSense, capacityMessage);
@@ -88,6 +90,8 @@ export const signupHostelSchema = z
     website: websiteSchema.optional(),
     totalRooms: declaredRoomsSchema,
     totalBeds: declaredBedsSchema,
+    /** Whether the place serves food: turns the mess (menu, meals) on for it. */
+    messEnabled: z.boolean().optional(),
   })
   .refine(capacityMakesSense, capacityMessage);
 export type SignupHostelInput = z.infer<typeof signupHostelSchema>;
@@ -113,6 +117,7 @@ export const updateHostelRulesSchema = z.object({
 
 export const updateHostelSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
+  messEnabled: z.boolean().optional(),
   unitType: z.enum(UNIT_TYPES).optional(),
   category: z.enum(HOSTEL_CATEGORIES).optional(),
   totalRooms: declaredRoomsSchema.optional(),

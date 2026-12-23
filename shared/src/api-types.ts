@@ -174,6 +174,8 @@ export interface HostelDTO {
   /** What the owner said the place has; the real rooms and beds are counted separately. */
   totalRooms: number | null;
   totalBeds: number | null;
+  /** The place serves food: mess menu and meals are on. */
+  messEnabled: boolean;
   photos: HostelPhotoDTO[];
   rules: HostelRulesDTO;
   createdAt: string;
@@ -684,6 +686,13 @@ export interface MessMenuDTO {
   hostelId: string;
   days: Partial<Record<Weekday, Partial<Record<Meal, string>>>>;
   updatedAt: string | null;
+}
+
+/** The mess menu a tenant sees: their hostel's, or nothing when it serves no food. */
+export interface StudentMessMenuDTO {
+  messEnabled: boolean;
+  hostelName: string | null;
+  menu: MessMenuDTO | null;
 }
 
 export interface MealAttendanceDTO {

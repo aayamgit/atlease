@@ -19,7 +19,7 @@ import { Router } from 'express';
 import type { Types } from 'mongoose';
 import { audit } from '../../lib/audit';
 import { getAuth, getMembership } from '../../lib/auth-context';
-import { badRequest, notFound } from '../../lib/errors';
+import { badRequest, conflict, notFound } from '../../lib/errors';
 import { idOf, toObjectId } from '../../lib/ids';
 import { parse } from '../../lib/validate';
 import { requirePermission } from '../../middleware/auth';
@@ -58,9 +58,15 @@ dailyRouter.get('/mess/menu', requirePermission('hostel.read'), async (_req, res
   res.json({ data });
 });
 
+/** The mess is only for places that serve food (asked when the hostel is added). */
+function assertMessOn(hostel: HostelDoc): void {
+  if (hostel.messEnabled === false) throw conflict('This hostel has no mess. Turn it on in the hostel settings first.', 'MESS_OFF');
+}
+
 dailyRouter.put('/mess/menu', requirePermission('mess.manage'), async (req, res) => {
   const input = parse(updateMenuSchema, req.body);
   const hostel = getHostel(res);
+  assertMessOn(hostel);
   // Keep only filled-in dishes.
   const days: Record<string, Record<string, string>> = {};
   for (const [day, meals] of Object.entries(input.days)) {
@@ -99,6 +105,7 @@ dailyRouter.get('/mess/attendance', requirePermission('mess.manage'), async (req
 dailyRouter.put('/mess/attendance', requirePermission('mess.manage'), async (req, res) => {
   const input = parse(saveMealAttendanceSchema, req.body);
   const hostel = getHostel(res);
+  assertMessOn(hostel);
   if (input.date > todayISO()) throw badRequest('Meals can only be marked for today or earlier', 'VALIDATION_ERROR');
   const residents = new Set((await residentsOf(hostel)).map((t) => t.id));
   const studentIds = [...new Set(input.studentIds)].filter((id) => residents.has(id));

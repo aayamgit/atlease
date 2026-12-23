@@ -248,6 +248,7 @@ export async function registerWithOtp(input: RegisterInput, meta: RequestMeta): 
               website: h.website,
               totalRooms: h.totalRooms,
               totalBeds: h.totalBeds,
+              ...(h.messEnabled !== undefined ? { messEnabled: h.messEnabled } : {}),
             },
           ],
           { session },
