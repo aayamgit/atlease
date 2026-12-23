@@ -10,7 +10,7 @@ export default function RefundPage() {
   return (
     <LegalPage
       title="Refund & cancellation policy"
-      intro={`This policy covers two kinds of payments: the subscription a hostel owner pays to ${LEGAL.brand}, and the rent and other fees a tenant pays to a hostel through ${LEGAL.brand}.`}>
+      intro={`This policy covers two kinds of payments: the subscription a hostel owner pays to ${LEGAL.brand} (${LEGAL.company}), and the rent and other fees a tenant pays to a hostel through ${LEGAL.brand}.`}>
       <Section title="1. Free trial">
         <p>
           Every new hostel owner gets a 14-day free trial. No card or payment is needed to start. If you do not choose a plan by the end of the trial,

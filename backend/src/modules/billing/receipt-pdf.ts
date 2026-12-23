@@ -122,7 +122,7 @@ export async function receiptPdf(token: string): Promise<{ pdf: Buffer; filename
     .fontSize(7)
     .fillColor(GREY)
     .opacity(1)
-    .text('This is a computer generated receipt and needs no signature. Powered by atLease.', left, doc.page.height - 48, { width, align: 'center' });
+    .text('This is a computer generated receipt and needs no signature. Powered by atLease, a product of AAYAM Career Institute Pvt Ltd.', left, doc.page.height - 48, { width, align: 'center' });
   doc.end();
 
   // Receipt numbers have slashes (RCPT/2026-27/00001), which file names cannot.

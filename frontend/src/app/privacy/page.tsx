@@ -10,7 +10,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy policy"
-      intro={`This policy explains what information ${LEGAL.brand} collects when you use our mobile app and website (${LEGAL.website}), why we collect it, who we share it with and the choices you have. ${LEGAL.brand} is a hostel and PG management service used by hostel owners, their staff, tenants (students and working people) and their guardians.`}>
+      intro={`${LEGAL.brand} is a product of ${LEGAL.company} ("we", "us"). This policy explains what information ${LEGAL.brand} collects when you use our mobile app and website (${LEGAL.website}), why we collect it, who we share it with and the choices you have. ${LEGAL.brand} is a hostel and PG management service used by hostel owners, their staff, tenants (students and working people) and their guardians.`}>
       <Section title="1. Who is responsible for your information">
         <p>
           A hostel or PG that uses {LEGAL.brand} decides what information it records about its tenants and staff. For that information, the hostel is

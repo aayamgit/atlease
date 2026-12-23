@@ -11,7 +11,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of use"
-      intro={`These terms apply to everyone who uses the ${LEGAL.brand} app or website: hostel owners, their staff, tenants and guardians. By using ${LEGAL.brand} you agree to them.`}>
+      intro={`These terms apply to everyone who uses the ${LEGAL.brand} app or website: hostel owners, their staff, tenants and guardians. By using ${LEGAL.brand} you agree to them. ${LEGAL.brand} is owned and run by ${LEGAL.company} ("we", "us").`}>
       <Section title="1. The service">
         <p>
           {LEGAL.brand} is software that helps hostels and PGs manage rooms and beds, admissions, bills and receipts, staff, expenses, mess and in/out

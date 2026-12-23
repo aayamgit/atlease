@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 /** Contact details shown on the policy pages. Change them here. */
 export const LEGAL = {
   brand: 'atLease',
+  /** The company that owns and runs atLease. */
+  company: 'AAYAM Career Institute Pvt Ltd',
   email: 'atlease8@gmail.com',
   phone: '+91 72240 58393',
   phoneHref: 'tel:+917224058393',
@@ -65,7 +67,9 @@ export function LegalPage({ title, intro, children }: { title: string; intro: st
           <Link href="/terms" className="hover:text-[#1F2266]">
             Terms of use
           </Link>
-          <span>© {LEGAL.brand}</span>
+          <span>
+            © {LEGAL.brand} · A product of {LEGAL.company}
+          </span>
         </div>
       </footer>
     </div>

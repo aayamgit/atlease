@@ -349,7 +349,9 @@ export default function Home() {
               {LEGAL.phone}
             </a>
           </span>
-          <span>© atLease</span>
+          <span>
+            © {LEGAL.brand} · A product of {LEGAL.company}
+          </span>
         </div>
       </footer>
     </div>
