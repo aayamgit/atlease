@@ -125,10 +125,10 @@ export default function LoginPage() {
 
         {step === 'setup' && (
           <form onSubmit={createBusiness} className="mt-6 flex flex-col gap-4">
-            <h1 className="text-lg font-semibold">Set up your hostel business</h1>
+            <h1 className="text-lg font-semibold">Set up your hostel, PG or apartment</h1>
             <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
-              Business name
-              <input className={input} value={business} onChange={(e) => setBusiness(e.target.value)} placeholder="e.g. Sharma Hostels" autoFocus />
+              Hostel / PG / apartment name
+              <input className={input} value={business} onChange={(e) => setBusiness(e.target.value)} placeholder="e.g. Aashiyana Girls Hostel, Sai PG" autoFocus />
             </label>
             <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
               Your name
@@ -136,7 +136,7 @@ export default function LoginPage() {
             </label>
             {error && <p className="text-sm text-red-600">{error}</p>}
             <button className={primary} disabled={busy}>
-              {busy ? 'Creating…' : 'Create business'}
+              {busy ? 'Creating…' : 'Continue'}
             </button>
             <p className="text-sm text-slate-500">Staff member? Ask your hostel owner to add {formatPhone(phone)}, then log in again.</p>
           </form>

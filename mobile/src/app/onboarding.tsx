@@ -37,17 +37,17 @@ export default function OnboardingScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen title="Set up your business" back={false}>
+      <Screen title="Set up your property" back={false}>
         <AppText variant="title" style={styles.title}>
-          Set up your hostel business
+          Set up your hostel, PG or apartment
         </AppText>
-        <AppText color="textSecondary">You can add all your hostels, rooms and staff after this.</AppText>
+        <AppText color="textSecondary">You can add rooms, staff and more properties after this.</AppText>
 
-        <TextField label="Business name" value={name} onChangeText={setName} placeholder="e.g. Sharma Hostels" error={errors.name} />
+        <TextField label="Hostel / PG / apartment name" value={name} onChangeText={setName} placeholder="e.g. Aashiyana Girls Hostel, Sai PG" error={errors.name} />
         <TextField label="Your name" value={ownerName} onChangeText={setOwnerName} placeholder="Full name" error={errors.ownerName} />
         <TextField label="City (optional)" value={city} onChangeText={setCity} placeholder="e.g. Indore" error={errors.city} />
         <InlineError message={error} />
-        <Button title="Create business" onPress={submit} loading={loading} />
+        <Button title="Continue" onPress={submit} loading={loading} />
 
         <Card>
           <AppText variant="subheading">Staff or student?</AppText>

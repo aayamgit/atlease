@@ -76,7 +76,7 @@ export const updateProfileSchema = z
   .refine((v) => v.name !== undefined || v.email !== undefined, { message: 'Nothing to update' });
 
 export const createOrganizationSchema = z.object({
-  name: z.string().trim().min(2, 'Business name is too short').max(120),
+  name: z.string().trim().min(2, 'Name is too short').max(120),
   ownerName: nameSchema,
   email: emailSchema.optional(),
   city: z.string().trim().max(80).optional(),
