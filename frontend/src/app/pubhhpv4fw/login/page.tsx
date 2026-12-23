@@ -3,7 +3,9 @@
 import { formatPhone, normalizePhone, type SessionInfoDTO } from '@atlease/shared';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { api, ApiError } from '@/lib/client';
+import { adminApi as api } from '@/lib/admin-client';
+import { ADMIN_PATH } from '@/lib/admin-path';
+import { ApiError } from '@/lib/client';
 
 const input =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100';
@@ -46,21 +48,24 @@ export default function AdminLoginPage() {
   const verify = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      const session = await api.post<SessionInfoDTO>('/auth/verify', { phone, code });
-      if (!session.isSuperAdmin) {
-        await fetch('/api/auth/logout', { method: 'POST' });
-        setStep('phone');
-        setCode('');
-        throw new ApiError(403, 'FORBIDDEN', `${formatPhone(phone)} does not have super admin access.`);
+      try {
+        await api.post<SessionInfoDTO>('/auth/verify', { phone, code });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 403) {
+          setStep('phone');
+          setCode('');
+          throw new ApiError(403, 'FORBIDDEN', `${formatPhone(phone)} does not have admin access.`);
+        }
+        throw err;
       }
-      router.replace('/organizations');
+      router.replace(ADMIN_PATH);
     });
   };
 
   return (
     <main className="flex flex-1 items-center justify-center px-6 py-16">
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-2xl font-bold text-indigo-700">Atlease Admin</p>
+        <p className="text-2xl font-bold text-indigo-700">atLease Admin</p>
         {step === 'phone' ? (
           <form onSubmit={sendOtp} className="mt-6 flex flex-col gap-4">
             <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">

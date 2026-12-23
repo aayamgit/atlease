@@ -6,14 +6,12 @@
   "workspaces": [
     "backend",
     "frontend",
-    "admin",
     "mobile",
     "shared"
   ],
   "scripts": {
     "backend": "npm run dev -w @atlease/backend",
     "frontend": "npm run dev -w @atlease/frontend",
-    "admin": "npm run dev -w @atlease/admin",
     "mobile": "npm run start -w @atlease/mobile",
     "test": "npm run test -w @atlease/backend",
     "typecheck": "npm run typecheck --workspaces --if-present",

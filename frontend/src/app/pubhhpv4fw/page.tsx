@@ -12,7 +12,9 @@ import {
 } from '@atlease/shared';
 import { useEffect, useState } from 'react';
 import { LogoutButton } from '@/components/logout-button';
-import { api, ApiError, useApi } from '@/lib/client';
+import { adminApi as api } from '@/lib/admin-client';
+import { ADMIN_API, ADMIN_LOGIN_PATH } from '@/lib/admin-path';
+import { ApiError, useApi } from '@/lib/client';
 
 const STATUS_STYLE: Record<OrgStatus, string> = {
   trial: 'bg-amber-100 text-amber-800',
@@ -39,10 +41,16 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 function OrgDetail({ orgId, onChanged }: { orgId: string; onChanged: () => void }) {
   const detail = useApi(() => api.get<PlatformOrgDetailDTO>(`/v1/platform/organizations/${orgId}`), [orgId]);
   const [notes, setNotes] = useState('');
+  const [loadedNotes, setLoadedNotes] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => setNotes(detail.data?.notes ?? ''), [detail.data?.notes]);
+  // Show the saved notes whenever they load or change on the server.
+  const savedNotes = detail.data ? (detail.data.notes ?? '') : null;
+  if (savedNotes !== null && savedNotes !== loadedNotes) {
+    setLoadedNotes(savedNotes);
+    setNotes(savedNotes);
+  }
 
   const update = async (body: Record<string, unknown>, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -196,9 +204,9 @@ export default function OrganizationsPage() {
     <div className="flex flex-1 flex-col">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center px-6 py-3">
-          <span className="text-lg font-bold text-indigo-700">Atlease Admin</span>
+          <span className="text-lg font-bold text-indigo-700">atLease Admin</span>
           <div className="ml-auto">
-            <LogoutButton />
+            <LogoutButton endpoint={`${ADMIN_API}/auth/logout`} afterLogout={ADMIN_LOGIN_PATH} />
           </div>
         </div>
       </header>

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 
-export function LogoutButton() {
+/** Logs out of the owner website by default; the admin panel passes its own endpoint and page. */
+export function LogoutButton({ endpoint = '/api/auth/logout', afterLogout = '/login' }: { endpoint?: string; afterLogout?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -10,8 +11,8 @@ export function LogoutButton() {
       disabled={busy}
       onClick={async () => {
         setBusy(true);
-        await fetch('/api/auth/logout', { method: 'POST' });
-        window.location.assign('/login');
+        await fetch(endpoint, { method: 'POST' });
+        window.location.assign(afterLogout);
       }}>
       Log out
     </button>

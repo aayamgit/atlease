@@ -2,17 +2,16 @@
 
 Multi-hostel management platform. One owner runs any number of hostels; staff (manager, warden,
 accountant, mess, security) see only the hostels they are given; students use the same mobile app
-with their own screens. A super admin panel runs the platform.
+with their own screens. A super admin panel, inside the website, runs the platform.
 
 ## Folders
 
 | Folder      | What                                                         | Runs on                              |
 | ----------- | ------------------------------------------------------------ | ------------------------------------ |
 | `backend/`  | REST API: Node.js, Express 5, MongoDB (Mongoose)             | DigitalOcean                         |
-| `frontend/` | Owner / staff website: Next.js 16                            | Vercel                               |
-| `admin/`    | Super admin panel: Next.js 16                                | Vercel                               |
+| `frontend/` | Website, owner / staff pages and the super admin panel: Next.js 16 | Vercel                         |
 | `mobile/`   | Android + iOS app: React Native (Expo SDK 58)                | Play Store / App Store via EAS Build |
-| `shared/`   | Roles, permissions, enums, validation and API types used by all four | (library)                    |
+| `shared/`   | Roles, permissions, enums, validation and API types used by all three | (library)                    |
 
 Each app has its own `package.json`, scripts and `.env.example`, and deploys on its own.
 The root `package.json` only links them (npm workspaces) so `shared/` is used everywhere.
@@ -31,7 +30,6 @@ npm run db        # terminal 1: local MongoDB replica set on port 27018 (data ke
 npm run dev       # terminal 2: API on http://localhost:4000
 
 cd frontend && npm run dev    # website on http://localhost:3000  (copy .env.example to .env.local first)
-cd admin && npm run dev       # admin panel on http://localhost:3001  (same)
 cd mobile && npm start        # Expo dev server; press "a" for the Android emulator
 ```
 
@@ -80,8 +78,10 @@ transfer and checkout, tenant isolation, staff permissions and the super admin r
 4. MongoDB Atlas → Network Access: allow DigitalOcean to connect (App Platform has no fixed IP unless you buy a
    dedicated egress IP, so this usually means 0.0.0.0/0 with a strong database password).
 
-**Website and admin → Vercel.** Two Vercel projects from the same repo, with Root Directory
-`frontend` and `admin`. Set `ATLEASE_API_URL` (the backend URL) and `BFF_SHARED_SECRET`.
+**Website → Vercel.** One Vercel project with Root Directory `frontend`. Set `ATLEASE_API_URL`
+(the backend URL) and `BFF_SHARED_SECRET`. The super admin panel is part of this site, at the
+unlisted path in `frontend/src/lib/admin-path.ts`; it has its own session cookies and lets in only
+numbers in `SUPER_ADMIN_PHONES`.
 
 **Mobile → EAS.** `npx eas-cli@latest build -p android` / `-p ios` builds in the cloud, so iOS needs
 no Mac. Set `EXPO_PUBLIC_API_URL` to the backend URL.

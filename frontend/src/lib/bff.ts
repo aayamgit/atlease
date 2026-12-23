@@ -7,10 +7,12 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 export const API_URL = (process.env.ATLEASE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
-// Different prefixes for the owner site and the admin panel: on localhost both share one cookie jar.
-const COOKIE_PREFIX = 'atl_web';
-export const ACCESS_COOKIE = `${COOKIE_PREFIX}_at`;
-export const REFRESH_COOKIE = `${COOKIE_PREFIX}_rt`;
+/**
+ * Two separate sessions live on this site: the owner website ('web') and the super admin panel
+ * ('admin'). Each has its own cookies, so logging in or out of one never touches the other.
+ */
+export type SessionKind = 'web' | 'admin';
+const cookieNames = (kind: SessionKind) => ({ access: `atl_${kind}_at`, refresh: `atl_${kind}_rt` });
 const REFRESH_MAX_AGE = 30 * 24 * 3600;
 
 export type Json = Record<string, unknown>;
@@ -59,13 +61,14 @@ export async function callApi(
 }
 
 /** Stores any tokens found in an API payload as httpOnly cookies. */
-export function setTokenCookies(response: NextResponse, data: Json): void {
+export function setTokenCookies(response: NextResponse, data: Json, kind: SessionKind = 'web'): void {
+  const names = cookieNames(kind);
   if (typeof data.accessToken === 'string') {
     const maxAge = typeof data.expiresIn === 'number' ? data.expiresIn : 900;
-    response.cookies.set(ACCESS_COOKIE, data.accessToken, cookieOptions(maxAge));
+    response.cookies.set(names.access, data.accessToken, cookieOptions(maxAge));
   }
   if (typeof data.refreshToken === 'string') {
-    response.cookies.set(REFRESH_COOKIE, data.refreshToken, cookieOptions(REFRESH_MAX_AGE));
+    response.cookies.set(names.refresh, data.refreshToken, cookieOptions(REFRESH_MAX_AGE));
   }
 }
 
@@ -81,14 +84,16 @@ export function withoutTokens(data: Json): Json {
 const carriesTokens = (data: unknown): data is Json =>
   isObject(data) && ('accessToken' in data || 'refreshToken' in data);
 
-export function clearTokens(response: NextResponse): void {
-  response.cookies.delete(ACCESS_COOKIE);
-  response.cookies.delete(REFRESH_COOKIE);
+export function clearTokens(response: NextResponse, kind: SessionKind = 'web'): void {
+  const names = cookieNames(kind);
+  response.cookies.delete(names.access);
+  response.cookies.delete(names.refresh);
 }
 
-export async function readTokens(): Promise<{ accessToken?: string; refreshToken?: string }> {
+export async function readTokens(kind: SessionKind = 'web'): Promise<{ accessToken?: string; refreshToken?: string }> {
+  const names = cookieNames(kind);
   const store = await cookies();
-  return { accessToken: store.get(ACCESS_COOKIE)?.value, refreshToken: store.get(REFRESH_COOKIE)?.value };
+  return { accessToken: store.get(names.access)?.value, refreshToken: store.get(names.refresh)?.value };
 }
 
 export function toResponse(status: number, json: Json | null): NextResponse {
@@ -112,11 +117,11 @@ async function refresh(refreshToken: string, clientIp: string | null): Promise<J
  * token is missing or expired it refreshes once and retries. Tokens in responses (login, switching
  * role, onboarding) are moved into cookies.
  */
-export async function forwardToApi(request: NextRequest, apiPath: string): Promise<NextResponse> {
+export async function forwardToApi(request: NextRequest, apiPath: string, kind: SessionKind = 'web'): Promise<NextResponse> {
   if (isCrossSite(request)) return toResponse(403, { error: { code: 'FORBIDDEN', message: 'Cross-site request refused' } });
 
   const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : (await request.text()) || undefined;
-  const { accessToken, refreshToken } = await readTokens();
+  const { accessToken, refreshToken } = await readTokens(kind);
   const clientIp = clientIpOf(request);
   let token = accessToken;
   let refreshed: Json | null = null;
@@ -141,8 +146,8 @@ export async function forwardToApi(request: NextRequest, apiPath: string): Promi
   const payload = result.json && tokenData ? { ...result.json, data: withoutTokens(tokenData) } : result.json;
 
   const response = toResponse(result.status, payload);
-  if (refreshed) setTokenCookies(response, refreshed);
-  if (tokenData) setTokenCookies(response, tokenData);
-  if (result.status === 401) clearTokens(response);
+  if (refreshed) setTokenCookies(response, refreshed, kind);
+  if (tokenData) setTokenCookies(response, tokenData, kind);
+  if (result.status === 401) clearTokens(response, kind);
   return response;
 }
