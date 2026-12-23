@@ -133,7 +133,7 @@ export default function AdmitStudentScreen() {
     }
   };
 
-  /** The link is ready: send it by SMS to the tenant's number, or share it another way. */
+  /** The link is ready: send it on WhatsApp (from atLease), by SMS from this phone, or share it. */
   const offerToSend = (invite: CreatedInviteDTO) => {
     const done = () => router.back();
     const sms = () => {
@@ -143,12 +143,30 @@ export default function AdmitStudentScreen() {
         .finally(done);
     };
     const share = () => void Share.share({ message: invite.message }).finally(done);
+    const whatsapp = async () => {
+      try {
+        const token = invite.link.split('/join/')[1] ?? '';
+        await api.post(`/v1/hostels/${params.hostelId}/invites/${invite.id}/whatsapp`, { token });
+        Alert.alert('Sent on WhatsApp', `${invite.name} will get the form link on WhatsApp at ${invite.phone}.`, [{ text: 'OK', onPress: done }]);
+      } catch (err) {
+        Alert.alert(
+          'WhatsApp did not go',
+          `${err instanceof ApiError ? err.message : 'Could not send on WhatsApp.'} Send the link by SMS instead?`,
+          [
+            { text: 'Share…', onPress: share },
+            { text: 'Send SMS', onPress: sms },
+          ],
+          { cancelable: false },
+        );
+      }
+    };
     Alert.alert(
       'Link ready',
       `Bed ${bedShort(invite.bed.label)} is reserved for ${invite.name}. Send the form link to ${invite.phone}. It works for ${INVITE_TTL_DAYS} days.`,
       [
-        { text: 'Share…', onPress: share },
-        { text: 'Send SMS', onPress: sms, style: 'default' },
+        ...(invite.whatsappReady ? [{ text: 'WhatsApp', onPress: () => void whatsapp() }] : [{ text: 'Share…', onPress: share }]),
+        { text: 'Send SMS', onPress: sms, style: 'default' as const },
+        ...(invite.whatsappReady ? [{ text: 'Share…', onPress: share }] : []),
       ],
       { cancelable: false },
     );

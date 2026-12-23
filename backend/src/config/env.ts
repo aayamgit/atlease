@@ -72,6 +72,14 @@ const schema = z
      */
     SMS_RECEIPT_TEMPLATE: z.string().optional(),
     SMS_RECEIPT_TEMPLATE_ID: z.string().optional(),
+
+    /** WhatsApp Business messages through wa0.in (Aayam). Off unless the URL and key are set. */
+    WHATSAPP_API_URL: z.url().optional(),
+    WHATSAPP_API_KEY: z.string().optional(),
+    WHATSAPP_WABA_ID: z.string().optional(),
+    /** Approved template names. The form link one: body {{1}} name, {{2}} hostel; URL button {{1}} = link code. */
+    WHATSAPP_FORM_TEMPLATE: z.string().default('admission_form_link'),
+    WHATSAPP_TEMPLATE_LANGUAGE: z.string().default('en'),
     /** 2 = transactional on most SMSGatewayHub accounts; some accounts use "OTP". */
     SMS_CHANNEL: z.string().default('2'),
     /** Route id from the SMSGatewayHub panel, if the account needs one. */

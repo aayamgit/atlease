@@ -1,0 +1,63 @@
+import { type CreatedInviteDTO, type RoomDTO } from '@atlease/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../src/config/env';
+import { api, bearer, createOwner, nextPhone, setupHostel } from './helpers';
+
+describe('admission link on WhatsApp', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    env.WHATSAPP_API_URL = undefined;
+    env.WHATSAPP_API_KEY = undefined;
+  });
+
+  it('sends the approved template with the name, hostel and form button', async () => {
+    const owner = await createOwner();
+    const { hostel, rooms } = await setupHostel(owner.token);
+    const phone = nextPhone();
+    const invite = (
+      await api()
+        .post(`/v1/hostels/${hostel.id}/invites`)
+        .set(bearer(owner.token))
+        .send({ name: 'Riya Sharma', phone, bedId: (rooms as RoomDTO[])[0]!.beds[0]!.id, admissionDate: '2026-12-10', expectedCheckoutDate: '2099-12-31' })
+        .expect(201)
+    ).body.data as CreatedInviteDTO;
+    expect(invite.whatsappReady).toBe(false);
+    const token = invite.link.split('/join/')[1]!;
+    const send = (t: string) => api().post(`/v1/hostels/${hostel.id}/invites/${invite.id}/whatsapp`).set(bearer(owner.token)).send({ token: t });
+
+    // Not set up yet: refused, nothing sent.
+    expect((await send(token).expect(503)).body.error.code).toBe('WHATSAPP_NOT_SET_UP');
+
+    env.WHATSAPP_API_URL = 'https://crmapi.example.test/whatsapp/waba/v1/messages';
+    env.WHATSAPP_API_KEY = 'test-key';
+    const calls: Array<{ url: string; headers: Headers; body: Record<string, any> }> = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, headers: new Headers(init.headers), body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ messaging_channel: 'whatsapp', message: { queue_id: 'q-1', message_status: 'queued' } }), { status: 200 });
+    });
+
+    // Only someone holding the link's code can send it.
+    await send('x'.repeat(43)).expect(404);
+    expect(calls).toHaveLength(0);
+
+    expect((await send(token).expect(200)).body.data).toEqual({ queued: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.headers.get('api-key')).toBe('test-key');
+    expect(calls[0]!.body).toMatchObject({
+      to: phone.replace('+', ''),
+      type: 'template',
+      template: {
+        name: 'admission_form_link',
+        language: { code: 'en' },
+        components: [
+          { type: 'body', parameters: [{ type: 'text', text: 'Riya Sharma' }, { type: 'text', text: 'Sunrise Boys Hostel' }] },
+          { type: 'button', sub_type: 'url', index: 0, parameters: [{ type: 'text', text: token }] },
+        ],
+      },
+    });
+
+    // The provider refusing it shows as an error, not a silent success.
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ success: false, error: 'template not found' }), { status: 200 }));
+    expect((await send(token).expect(502)).body.error.code).toBe('WHATSAPP_FAILED');
+  });
+});

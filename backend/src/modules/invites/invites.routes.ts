@@ -2,6 +2,7 @@ import {
   cashConfirmSchema,
   cashRequestSchema,
   createInviteSchema,
+  sendInviteWhatsAppSchema,
   DOCUMENT_CONTENT_TYPES,
   documentKindQuerySchema,
   MAX_PHOTO_BYTES,
@@ -21,6 +22,7 @@ import {
   createInvite,
   getPublicInvite,
   listInvites,
+  sendInviteOnWhatsApp,
   sendInviteOtp,
   submitInvite,
   uploadInviteDocument,
@@ -35,6 +37,15 @@ hostelInvitesRouter.post('/', requirePermission('student.manage'), async (req, r
   const invite = await createInvite(getMembership(req), getAuth(req).userId, getHostel(res), input);
   await audit(req, { action: 'invite.create', entityType: 'AdmissionInvite', entityId: invite.id, meta: { bedId: input.bedId } });
   res.status(201).json({ data: invite });
+});
+
+/** Sends a link made just now on WhatsApp (approved template with a button to the form). */
+hostelInvitesRouter.post('/:inviteId/whatsapp', requirePermission('student.manage'), async (req, res) => {
+  const inviteId = idParam(req.params.inviteId, 'Admission link');
+  const { token } = parse(sendInviteWhatsAppSchema, req.body);
+  const result = await sendInviteOnWhatsApp(getHostel(res), inviteId, token);
+  await audit(req, { action: 'invite.whatsapp', entityType: 'AdmissionInvite', entityId: inviteId });
+  res.json({ data: result });
 });
 
 hostelInvitesRouter.get('/', requirePermission('student.read'), async (_req, res) => {

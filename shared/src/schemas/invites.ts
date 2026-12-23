@@ -38,3 +38,8 @@ export const submitInviteSchema = z.object({
   student: studentProfileSchema.omit({ phone: true }),
 });
 export type SubmitInviteInput = z.infer<typeof submitInviteSchema>;
+
+/** Sends an admission link on WhatsApp. The link's code proves the sender made it just now. */
+export const sendInviteWhatsAppSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/, 'Not a valid link'),
+});

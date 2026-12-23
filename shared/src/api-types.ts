@@ -632,6 +632,8 @@ export interface CreatedInviteDTO extends InviteDTO {
   link: string;
   /** A ready message with the link, for sharing. */
   message: string;
+  /** The server can send the link on WhatsApp (the approved template is set up). */
+  whatsappReady: boolean;
 }
 
 /** The payment page after the tenant submits their form (through the same link). */

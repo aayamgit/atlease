@@ -20,6 +20,7 @@ import { Bed, Hostel, Room, type HostelDoc } from '../../models/property';
 import { Student } from '../../models/residents';
 import { requestOtp, verifyOtp } from '../auth/otp.service';
 import { admitStudent } from '../students/students.service';
+import { sendWhatsAppTemplate, whatsappReady } from '../notifications/whatsapp';
 
 type InviteLike = Pick<
   AdmissionInviteDoc,
@@ -114,7 +115,22 @@ export async function createInvite(
     ...toInviteDTO(invite, { id: idOf(invite.bedId), label: bedLabel }),
     link,
     message: `Hi ${input.name}, your bed at ${hostel.name} is reserved. Fill in your admission form here: ${link} (valid for ${INVITE_TTL_DAYS} days)`,
+    whatsappReady: whatsappReady(),
   };
+}
+
+/**
+ * Sends an admission link on WhatsApp with the approved template: "Hi {{1}}, your bed at {{2}} is
+ * reserved…" and a button to the form. Only the one who has the link's code can send it.
+ */
+export async function sendInviteOnWhatsApp(hostel: HostelDoc, inviteId: string, token: string): Promise<{ queued: boolean }> {
+  const invite = await AdmissionInvite.findOne({ _id: inviteId, hostelId: hostel._id }).lean();
+  if (!invite || invite.tokenHash !== sha256(token)) throw notFound('Admission link');
+  if (invite.status !== 'pending' || invite.expiresAt.getTime() < Date.now()) {
+    throw conflict('This link is no longer open. Make a new one.', 'INVITE_CLOSED');
+  }
+  await sendWhatsAppTemplate(invite.phone, { name: env.WHATSAPP_FORM_TEMPLATE, body: [invite.name, hostel.name], button: token });
+  return { queued: true };
 }
 
 export async function listInvites(hostel: HostelDoc): Promise<InviteDTO[]> {
