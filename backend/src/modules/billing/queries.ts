@@ -142,7 +142,11 @@ export async function getStudentAccount(organizationId: string, studentId: strin
     Invoice.find({ organizationId, studentId: studentObjectId }).sort({ dueDate: -1, createdAt: -1 }).lean(),
     Payment.find({ organizationId, studentId: studentObjectId }).sort({ paidAt: -1 }).lean(),
     cautionHeld({ organizationId: toObjectId(organizationId), studentId: studentObjectId }),
-    GatewayConfig.exists({ organizationId }),
+    // Online works when the student's hostel has its own Cashfree keys or the business has keys.
+    Student.findOne({ _id: studentObjectId, organizationId })
+      .select('hostelId')
+      .lean()
+      .then((s) => GatewayConfig.exists({ organizationId, hostelId: { $in: s?.hostelId ? [s.hostelId, null] : [null] } })),
   ]);
   const grace = await graceByHostel([...new Set(invoices.map((i) => idOf(i.hostelId)))].map((id) => toObjectId(id)));
   const today = todayISO();

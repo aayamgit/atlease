@@ -163,10 +163,15 @@ export const CautionEntry = model('CautionEntry', cautionEntrySchema);
 
 /* --------------------------- payment gateway (Cashfree) -------------------- */
 
-/** Each owner connects their own Cashfree account, so money settles straight to them. */
+/**
+ * Cashfree keys, added by the super admin, so money settles straight to the owner. A business can
+ * have one set for all its hostels (hostelId null) and its own set for any hostel whose money goes
+ * to a different account. A hostel's own keys win over the business's.
+ */
 const gatewayConfigSchema = new Schema(
   {
-    organizationId: { type: ObjectId, ref: 'Organization', required: true, unique: true },
+    organizationId: { type: ObjectId, ref: 'Organization', required: true },
+    hostelId: { type: ObjectId, ref: 'Hostel', default: null },
     provider: { type: String, enum: ['cashfree'], default: 'cashfree', required: true },
     environment: { type: String, enum: GATEWAY_ENVIRONMENTS, required: true },
     appId: { type: String, required: true },
@@ -177,6 +182,7 @@ const gatewayConfigSchema = new Schema(
   },
   { timestamps: true },
 );
+gatewayConfigSchema.index({ organizationId: 1, hostelId: 1 }, { unique: true });
 export const GatewayConfig = model('GatewayConfig', gatewayConfigSchema);
 
 const gatewayAttemptSchema = new Schema(
@@ -197,6 +203,8 @@ const gatewayOrderSchema = new Schema(
     hostelId: { type: ObjectId, ref: 'Hostel', required: true },
     studentId: { type: ObjectId, ref: 'Student', required: true },
     environment: { type: String, enum: GATEWAY_ENVIRONMENTS, required: true },
+    /** Whose keys made the order: a hostel's own (its id) or the business's (null). Checks use the same. */
+    keysHostelId: { type: ObjectId, ref: 'Hostel', default: null },
     /** Our order id, sent to Cashfree as order_id. */
     orderId: { type: String, required: true, unique: true },
     cfOrderId: { type: String },

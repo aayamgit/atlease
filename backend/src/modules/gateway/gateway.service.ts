@@ -5,6 +5,7 @@ import {
   type GatewayConfigInput,
   type GatewayOrderDTO,
   type GatewayOrderResultDTO,
+  type PaymentGatewaysDTO,
 } from '@atlease/shared';
 import { Types } from 'mongoose';
 import { env } from '../../config/env';
@@ -14,6 +15,7 @@ import { badRequest, conflict, notFound } from '../../lib/errors';
 import { idOf, isDuplicateKeyError, isObjectIdString } from '../../lib/ids';
 import { logger } from '../../lib/logger';
 import { GatewayConfig, GatewayOrder, Invoice, Payment, type GatewayOrderDoc } from '../../models/finance';
+import { Hostel } from '../../models/property';
 import { Student } from '../../models/residents';
 import { allocate } from '../billing/ledger';
 import { assignMemberCode } from '../members/member-codes';
@@ -37,14 +39,41 @@ export function webhookUrlFor(organizationId: string): string | null {
   return base?.startsWith('https://') ? `${base}/v1/webhooks/cashfree/${organizationId}` : null;
 }
 
-async function credentialsFor(organizationId: string): Promise<CashfreeCredentials | null> {
-  const config = await GatewayConfig.findOne({ organizationId }).select('+secretEnc').lean();
-  if (!config) return null;
-  return { environment: config.environment, appId: config.appId, secretKey: decryptField(config.secretEnc) };
+type KeysScope = string | Types.ObjectId | null | undefined;
+const scopeOf = (hostelId: KeysScope) => (hostelId ? new Types.ObjectId(String(hostelId)) : null);
+
+/** The keys saved for exactly this scope: one hostel, or the whole business (null). */
+async function keysFor(organizationId: string, hostelId: KeysScope) {
+  return GatewayConfig.findOne({ organizationId, hostelId: scopeOf(hostelId) }).select('+secretEnc').lean();
 }
 
-export async function getGatewayConfig(organizationId: string): Promise<GatewayConfigDTO> {
-  const config = await GatewayConfig.findOne({ organizationId }).lean();
+const toCredentials = (config: NonNullable<Awaited<ReturnType<typeof keysFor>>>): CashfreeCredentials => ({
+  environment: config.environment,
+  appId: config.appId,
+  secretKey: decryptField(config.secretEnc),
+});
+
+/**
+ * The keys a hostel's payments use: its own if it has them, else the business's. Also says which
+ * scope they came from, so later checks on the same order use the same keys.
+ */
+async function resolveKeys(organizationId: string, hostelId: KeysScope) {
+  const own = hostelId ? await keysFor(organizationId, hostelId) : null;
+  const config = own ?? (await keysFor(organizationId, null));
+  return config ? { creds: toCredentials(config), keysHostelId: own ? scopeOf(hostelId) : null } : null;
+}
+
+/** The old single-key-per-business unique index stops a hostel from having its own keys. */
+export async function syncGatewayIndexes(): Promise<void> {
+  try {
+    await GatewayConfig.syncIndexes();
+  } catch (err) {
+    logger.error({ err }, 'Could not update payment gateway indexes');
+  }
+}
+
+export async function getGatewayConfig(organizationId: string, hostelId: KeysScope = null): Promise<GatewayConfigDTO> {
+  const config = await GatewayConfig.findOne({ organizationId, hostelId: scopeOf(hostelId) }).lean();
   return {
     provider: 'cashfree',
     configured: Boolean(config),
@@ -56,8 +85,36 @@ export async function getGatewayConfig(organizationId: string): Promise<GatewayC
   };
 }
 
-/** Connects the owner's Cashfree account after checking that Cashfree accepts the keys. */
-export async function saveGatewayConfig(organizationId: string, actorUserId: string, input: GatewayConfigInput): Promise<GatewayConfigDTO> {
+/** The business's keys and each active hostel's own keys, for the admin panel. */
+export async function listGatewayConfigs(organizationId: string): Promise<PaymentGatewaysDTO> {
+  const hostels = await Hostel.find({ organizationId, status: 'active' }).select('name code').sort({ createdAt: 1 }).lean();
+  const [business, ...own] = await Promise.all([
+    getGatewayConfig(organizationId, null),
+    ...hostels.map((h) => getGatewayConfig(organizationId, h._id)),
+  ]);
+  return {
+    business: business!,
+    hostels: hostels.map((h, i) => ({
+      hostelId: idOf(h._id),
+      name: h.name,
+      code: h.code,
+      own: own[i]!,
+      uses: own[i]!.configured ? 'own' : business!.configured ? 'business' : 'none',
+    })),
+  };
+}
+
+/**
+ * Saves Cashfree keys for the whole business (hostelId null) or one hostel, after checking that
+ * Cashfree accepts them.
+ */
+export async function saveGatewayConfig(
+  organizationId: string,
+  actorUserId: string,
+  input: GatewayConfigInput,
+  hostelId: KeysScope = null,
+): Promise<GatewayConfigDTO> {
+  if (hostelId && !(await Hostel.exists({ _id: hostelId, organizationId }))) throw notFound('Hostel');
   const valid = await checkCashfreeCredentials({ environment: input.environment, appId: input.appId, secretKey: input.secretKey });
   if (!valid) {
     throw badRequest(
@@ -66,7 +123,7 @@ export async function saveGatewayConfig(organizationId: string, actorUserId: str
     );
   }
   await GatewayConfig.findOneAndUpdate(
-    { organizationId },
+    { organizationId, hostelId: scopeOf(hostelId) },
     {
       $set: {
         provider: 'cashfree',
@@ -79,11 +136,11 @@ export async function saveGatewayConfig(organizationId: string, actorUserId: str
     },
     { upsert: true },
   );
-  return getGatewayConfig(organizationId);
+  return getGatewayConfig(organizationId, hostelId);
 }
 
-export async function removeGatewayConfig(organizationId: string): Promise<void> {
-  await GatewayConfig.deleteOne({ organizationId });
+export async function removeGatewayConfig(organizationId: string, hostelId: KeysScope = null): Promise<void> {
+  await GatewayConfig.deleteOne({ organizationId, hostelId: scopeOf(hostelId) });
 }
 
 /** Cashfree wants a 10-digit Indian number. */
@@ -96,10 +153,11 @@ export async function createStudentOrder(
   actorUserId: string,
   invoiceIds: string[] | undefined,
 ): Promise<GatewayOrderDTO> {
-  const creds = await credentialsFor(organizationId);
-  if (!creds) throw conflict('This hostel does not accept online payments yet', 'PAYMENTS_NOT_CONFIGURED');
   const student = await Student.findOne({ _id: studentId, organizationId }).select('name phone email hostelId').lean();
   if (!student?.hostelId) throw notFound('Student');
+  const keys = await resolveKeys(organizationId, student.hostelId);
+  if (!keys) throw conflict('This hostel does not accept online payments yet', 'PAYMENTS_NOT_CONFIGURED');
+  const { creds } = keys;
 
   const open = await Invoice.find({
     organizationId,
@@ -139,6 +197,7 @@ export async function createStudentOrder(
     hostelId: student.hostelId,
     studentId,
     environment: creds.environment,
+    keysHostelId: keys.keysHostelId,
     orderId,
     cfOrderId: String(cfOrder.cf_order_id),
     paymentSessionId: cfOrder.payment_session_id,
@@ -245,14 +304,16 @@ export async function syncGatewayOrder(order: GatewayOrderDoc, creds: CashfreeCr
 export async function verifyStudentOrder(organizationId: string, studentId: string, orderId: string): Promise<GatewayOrderResultDTO> {
   const order = await GatewayOrder.findOne({ orderId, organizationId, studentId });
   if (!order) throw notFound('Payment');
-  const creds = await credentialsFor(organizationId);
-  if (!creds) throw conflict('This hostel does not accept online payments yet', 'PAYMENTS_NOT_CONFIGURED');
-  return syncGatewayOrder(order, creds);
+  const config = await keysFor(organizationId, order.keysHostelId);
+  if (!config) throw conflict('This hostel does not accept online payments yet', 'PAYMENTS_NOT_CONFIGURED');
+  return syncGatewayOrder(order, toCredentials(config));
 }
 
 /**
  * Cashfree webhook for one organization. Returns the HTTP status to answer with:
  * 401 for a bad signature (Cashfree will retry), 200 once handled or deliberately ignored.
+ * The business and each hostel can use different Cashfree accounts, so the order named in the
+ * body decides whose secret the signature is checked with.
  */
 export async function handleCashfreeWebhook(
   organizationId: string,
@@ -260,11 +321,7 @@ export async function handleCashfreeWebhook(
   headers: { signature?: string | undefined; timestamp?: string | undefined },
 ): Promise<number> {
   if (!isObjectIdString(organizationId)) return 404;
-  const creds = await credentialsFor(organizationId);
-  if (!creds) return 404;
-  if (!headers.signature || !headers.timestamp || !verifyCashfreeSignature(creds.secretKey, headers.timestamp, rawBody, headers.signature)) {
-    return 401;
-  }
+  if (!(await GatewayConfig.exists({ organizationId }))) return 404;
 
   let orderId: unknown;
   try {
@@ -272,8 +329,14 @@ export async function handleCashfreeWebhook(
   } catch {
     return 400;
   }
-  if (typeof orderId !== 'string') return 200;
-  const order = await GatewayOrder.findOne({ orderId, organizationId });
+  const order = typeof orderId === 'string' ? await GatewayOrder.findOne({ orderId, organizationId }) : null;
+  // Orders are always made with the keys still on file; an unknown order is checked with the business's.
+  const config = await keysFor(organizationId, order?.keysHostelId ?? null);
+  if (!config) return 200;
+  const creds = toCredentials(config);
+  if (!headers.signature || !headers.timestamp || !verifyCashfreeSignature(creds.secretKey, headers.timestamp, rawBody, headers.signature)) {
+    return 401;
+  }
   if (!order) return 200;
   await syncGatewayOrder(order, creds);
   return 200;

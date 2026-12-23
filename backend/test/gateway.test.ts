@@ -1,4 +1,10 @@
-import { todayISO, type GatewayOrderDTO, type GatewayOrderResultDTO, type StudentAccountDTO } from '@atlease/shared';
+import {
+  todayISO,
+  type GatewayOrderDTO,
+  type GatewayOrderResultDTO,
+  type PaymentGatewaysDTO,
+  type StudentAccountDTO,
+} from '@atlease/shared';
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
@@ -7,10 +13,14 @@ import { api, bearer, createOwner, login, setupHostel, studentInput, SUPER_ADMIN
 
 const APP_ID = 'TEST_APP_ID_123';
 const SECRET = 'cfsk_ma_test_secret_key_9876';
+/** A second Cashfree account, for a hostel whose money goes elsewhere. */
+const APP_ID_2 = 'TEST_APP_ID_LAKE';
+const SECRET_2 = 'cfsk_ma_test_lake_secret_5432';
+const ACCOUNTS: Record<string, string> = { [APP_ID]: SECRET, [APP_ID_2]: SECRET_2 };
 
 /** A stand-in for Cashfree's PG API, answering the calls our client makes. */
 function fakeCashfree() {
-  const orders = new Map<string, { order: Record<string, unknown>; payments: Array<Record<string, unknown>> }>();
+  const orders = new Map<string, { order: Record<string, unknown>; payments: Array<Record<string, unknown>>; appId: string }>();
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -19,9 +29,12 @@ function fakeCashfree() {
     if (!url.hostname.endsWith('cashfree.com')) throw new Error(`Unexpected request to ${url.href}`);
     const headers = new Headers(init?.headers);
     if (headers.get('x-api-version') === null) return json(400, { message: 'x-api-version missing' });
-    if (headers.get('x-client-id') !== APP_ID || headers.get('x-client-secret') !== SECRET) {
+    const clientId = headers.get('x-client-id') ?? '';
+    if (!ACCOUNTS[clientId] || ACCOUNTS[clientId] !== headers.get('x-client-secret')) {
       return json(401, { code: 'authentication_error', message: 'authentication Failed' });
     }
+    // Each Cashfree account sees only its own orders.
+    const own = <T extends { appId: string }>(entry: T | undefined) => (entry?.appId === clientId ? entry : undefined);
     const path = url.pathname.replace(/^\/pg/, '');
     if (init?.method === 'POST' && path === '/orders') {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -34,28 +47,30 @@ function fakeCashfree() {
         customer_details: body.customer_details,
         order_meta: body.order_meta,
       };
-      orders.set(String(body.order_id), { order, payments: [] });
+      orders.set(String(body.order_id), { order, payments: [], appId: clientId });
       return json(200, order);
     }
     const paymentsMatch = /^\/orders\/([^/]+)\/payments$/.exec(path);
     if (paymentsMatch) {
-      const entry = orders.get(decodeURIComponent(paymentsMatch[1]!));
+      const entry = own(orders.get(decodeURIComponent(paymentsMatch[1]!)));
       return entry ? json(200, entry.payments) : json(404, { code: 'order_not_found', message: 'order not found' });
     }
     const orderMatch = /^\/orders\/([^/]+)$/.exec(path);
     if (orderMatch) {
-      const entry = orders.get(decodeURIComponent(orderMatch[1]!));
+      const entry = own(orders.get(decodeURIComponent(orderMatch[1]!)));
       return entry ? json(200, entry.order) : json(404, { code: 'order_not_found', message: 'order not found' });
     }
     return json(404, { message: 'not found' });
   };
 
+  let paymentCount = 0;
   /** The student completes (or fails) payment on Cashfree's page. */
   const pay = (orderId: string, status: 'SUCCESS' | 'FAILED' = 'SUCCESS') => {
     const entry = orders.get(orderId);
     if (!entry) throw new Error(`no order ${orderId}`);
     const payment = {
-      cf_payment_id: `${5_114_910_000 + entry.payments.length}`,
+      // Cashfree payment ids are unique across all accounts.
+      cf_payment_id: `${5_114_910_000 + paymentCount++}`,
       order_id: orderId,
       payment_status: status,
       payment_amount: entry.order.order_amount,
@@ -204,5 +219,76 @@ describe('Cashfree online payments', () => {
       .expect(200);
     const body = JSON.stringify({ data: { order: { order_id: 'ATL-unknown' } }, type: 'PAYMENT_SUCCESS_WEBHOOK' });
     await signedWebhook(owner.organizationId, body).expect(200);
+  });
+  it('lets each hostel use its own Cashfree account, falling back to the business keys', async () => {
+    const owner = await createOwner();
+    const sun = await setupHostel(owner.token);
+    const lake = await setupHostel(owner.token, { name: 'Lake View PG', code: 'LAKEPG' });
+    const admit = async (h: typeof sun) => {
+      const input = studentInput();
+      const res = await api()
+        .post(`/v1/hostels/${h.hostel.id}/admissions`)
+        .set(bearer(owner.token))
+        .send({ student: input, bedId: h.rooms[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()) })
+        .expect(201);
+      return { id: res.body.data.id as string, token: (await login(input.phone as string)).accessToken };
+    };
+    const sunStudent = await admit(sun);
+    const lakeStudent = await admit(lake);
+    const account = async (token: string) =>
+      (await api().get('/v1/my/account').set(bearer(token)).expect(200)).body.data as StudentAccountDTO;
+
+    const admin = await login(SUPER_ADMIN_PHONE);
+    const base = `/v1/platform/organizations/${owner.organizationId}/payment-gateways`;
+    // Only the super admin manages keys.
+    await api().get(base).set(bearer(owner.token)).expect(403);
+
+    // Lake View's own account only: Sunrise stays cash only.
+    await api().put(`${base}/hostels/${lake.hostel.id}`).set(bearer(admin.accessToken)).send({ environment: 'sandbox', appId: APP_ID_2, secretKey: SECRET_2 }).expect(200);
+    expect((await account(sunStudent.token)).onlinePayments).toBe(false);
+    expect((await account(lakeStudent.token)).onlinePayments).toBe(true);
+    await api().post('/v1/my/payments/orders').set(bearer(sunStudent.token)).send({}).expect(409);
+
+    // Business keys cover every hostel without its own.
+    await api().put(`${base}/business`).set(bearer(admin.accessToken)).send({ environment: 'sandbox', appId: APP_ID, secretKey: SECRET }).expect(200);
+    const list = (await api().get(base).set(bearer(admin.accessToken)).expect(200)).body.data as PaymentGatewaysDTO;
+    expect(list.business).toMatchObject({ configured: true, appId: APP_ID });
+    expect(list.hostels.map((h) => [h.code, h.uses, h.own.appId])).toEqual([
+      ['SUN', 'business', null],
+      ['LAKEPG', 'own', APP_ID_2],
+    ]);
+
+    // Each student's order goes to their hostel's account.
+    const sunOrder = (await api().post('/v1/my/payments/orders').set(bearer(sunStudent.token)).send({}).expect(201)).body.data as GatewayOrderDTO;
+    const lakeOrder = (await api().post('/v1/my/payments/orders').set(bearer(lakeStudent.token)).send({}).expect(201)).body.data as GatewayOrderDTO;
+    expect(cashfree.orders.get(sunOrder.orderId)?.appId).toBe(APP_ID);
+    expect(cashfree.orders.get(lakeOrder.orderId)?.appId).toBe(APP_ID_2);
+
+    // Lake View's webhook must be signed with Lake View's secret.
+    const paid = cashfree.pay(lakeOrder.orderId);
+    const body = JSON.stringify({
+      data: { order: { order_id: lakeOrder.orderId }, payment: { cf_payment_id: paid.cf_payment_id, payment_status: 'SUCCESS' } },
+      type: 'PAYMENT_SUCCESS_WEBHOOK',
+    });
+    await signedWebhook(owner.organizationId, body, SECRET).expect(401);
+    await signedWebhook(owner.organizationId, body, SECRET_2).expect(200);
+    const lakeResult = (await api().post(`/v1/my/payments/orders/${lakeOrder.orderId}/verify`).set(bearer(lakeStudent.token)).expect(200))
+      .body.data as GatewayOrderResultDTO;
+    expect(lakeResult.status).toBe('paid');
+
+    // Sunrise's order is checked with the business keys.
+    cashfree.pay(sunOrder.orderId);
+    const sunResult = (await api().post(`/v1/my/payments/orders/${sunOrder.orderId}/verify`).set(bearer(sunStudent.token)).expect(200))
+      .body.data as GatewayOrderResultDTO;
+    expect(sunResult.status).toBe('paid');
+
+    // Removing the business keys leaves Lake View online and Sunrise cash only.
+    await api().delete(`${base}/business`).set(bearer(admin.accessToken)).expect(204);
+    expect((await account(sunStudent.token)).onlinePayments).toBe(false);
+    expect((await account(lakeStudent.token)).onlinePayments).toBe(true);
+    // A hostel of another business is refused.
+    const other = await createOwner();
+    const otherHostel = await setupHostel(other.token);
+    await api().put(`${base}/hostels/${otherHostel.hostel.id}`).set(bearer(admin.accessToken)).send({ environment: 'sandbox', appId: APP_ID, secretKey: SECRET }).expect(404);
   });
 });

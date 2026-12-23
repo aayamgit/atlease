@@ -12,3 +12,4 @@ export * from './schemas/daily';
 export * from './schemas/platform';
 export * from './schemas/finance';
 export * from './api-types';
+export * from './payment-gateways';
