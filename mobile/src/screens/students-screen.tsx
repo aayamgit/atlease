@@ -175,7 +175,7 @@ export default function StudentsScreen() {
         })}
       </View>
 
-      {hostels.length > 1 || floors.length > 1 ? (
+      {hostels.length > 1 || floors.length > 0 ? (
         <View style={styles.filters}>
           {hostels.length > 1 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -185,7 +185,7 @@ export default function StudentsScreen() {
               ))}
             </ScrollView>
           ) : null}
-          {floors.length > 1 ? (
+          {floors.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
               <Chip label="All floors" active={floorId === null} onPress={() => setFloorId(null)} />
               {floors.map((f) => (
