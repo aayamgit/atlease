@@ -1,5 +1,7 @@
 'use client';
 
+import { AdminBrand } from '../brand';
+
 import { formatPhone, normalizePhone, OTP_LENGTH, type SessionInfoDTO } from '@atlease/shared';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
@@ -9,7 +11,7 @@ import { ApiError } from '@/lib/client';
 
 const input =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100';
-const primary = 'w-full rounded-lg bg-indigo-700 px-4 py-2.5 font-semibold text-white hover:bg-indigo-800 disabled:opacity-50';
+const primary = 'w-full rounded-lg bg-[#FCD34D] px-4 py-2.5 font-semibold text-[#16194A] hover:bg-amber-300 disabled:opacity-50';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -71,9 +73,10 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <main className="flex flex-1 items-center justify-center px-6 py-16">
+    <main className="flex flex-1 items-center justify-center bg-[#1F2266] px-5 py-16">
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-2xl font-bold text-indigo-700">atLease Admin</p>
+        <div className="-mx-8 -mt-8 rounded-t-2xl border-b-4 border-[#FCD34D] bg-[#16194A] px-8 py-6"><AdminBrand /></div>
+        <h1 className="mt-6 text-xl font-bold text-[#16194A]">Admin sign in</h1>
         {step === 'phone' ? (
           <form onSubmit={sendOtp} className="mt-6 flex flex-col gap-4">
             <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">

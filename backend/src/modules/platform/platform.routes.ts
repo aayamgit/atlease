@@ -1,10 +1,13 @@
 import {
   gatewayConfigSchema,
   ORG_STATUSES,
+  RESIDENT_STUDENT_STATUSES,
+  studentListQuerySchema,
   platformOrgQuerySchema,
   platformUpdateOrgSchema,
   type OrgStatus,
   type PlatformOrgDetailDTO,
+  type PlatformTenantDTO,
   type PlatformOrgListItemDTO,
   type PlatformStatsDTO,
   type StudentStatus,
@@ -18,8 +21,12 @@ import { getAuth } from '../../lib/auth-context';
 import { parse } from '../../lib/validate';
 import { authenticate, requireSuperAdmin } from '../../middleware/auth';
 import { Membership, Organization, User } from '../../models/identity';
-import { Bed, Hostel } from '../../models/property';
-import { Student } from '../../models/residents';
+import { storage } from '../../lib/storage';
+import { Payment } from '../../models/finance';
+import { Bed, Hostel, Room } from '../../models/property';
+import { BedAllocation, Stay, Student } from '../../models/residents';
+import { buildListContext } from '../students/students.service';
+import { toStudentDetailDTO } from '../students/students.dto';
 import { getGatewayConfig, removeGatewayConfig, saveGatewayConfig } from '../gateway/gateway.service';
 
 const LIVING_STATUSES: StudentStatus[] = ['active', 'on_leave', 'notice'];
@@ -79,10 +86,7 @@ async function toListItems(orgs: OrgLean[]): Promise<PlatformOrgListItemDTO[]> {
   });
 }
 
-/**
- * Detail for the platform team. Deliberately leaves out money and student personal data:
- * super admins see usage, not a hostel's private records.
- */
+/** Full occupancy estimates use listed rents only, excluding actual payments and resident data. */
 async function getOrgDetail(orgId: string): Promise<PlatformOrgDetailDTO> {
   const org = await Organization.findById(orgId).lean();
   if (!org) throw notFound('Organization');
@@ -93,17 +97,26 @@ async function getOrgDetail(orgId: string): Promise<PlatformOrgDetailDTO> {
   ]);
   if (!item) throw notFound('Organization');
 
-  const bedRows = await Bed.aggregate<{ _id: Types.ObjectId; beds: number; occupied: number }>([
-    { $match: { hostelId: { $in: hostels.map((h) => h._id) }, deletedAt: null } },
-    {
-      $group: {
-        _id: '$hostelId',
-        beds: { $sum: 1 },
-        occupied: { $sum: { $cond: [{ $in: ['$status', ['occupied', 'notice']] }, 1, 0] } },
-      },
-    },
+  const units = hostels.map((h) => h._id);
+  const filter = { organizationId: org._id, hostelId: { $in: units } };
+  const [rooms, beds] = await Promise.all([
+    Room.find(filter).select('hostelId monthlyRent').lean(),
+    Bed.find({ ...filter, deletedAt: null }).select('hostelId roomId rentOverride status').lean(),
   ]);
-  const bedsByHostel = new Map(bedRows.map((r) => [idOf(r._id), r]));
+  const totals = new Map(hostels.map((h) => [idOf(h), { rooms: 0, beds: 0, occupied: 0, maxMonthlyRentPaise: 0 }]));
+  const rents = new Map<string, number>();
+  for (const room of rooms) {
+    const key = idOf(room.hostelId);
+    totals.get(key)!.rooms++;
+    rents.set(key + ':' + idOf(room), room.monthlyRent);
+  }
+  for (const bed of beds) {
+    const key = idOf(bed.hostelId);
+    const unit = totals.get(key)!;
+    unit.beds++;
+    if (bed.status === 'occupied' || bed.status === 'notice') unit.occupied++;
+    unit.maxMonthlyRentPaise += bed.rentOverride ?? rents.get(key + ':' + idOf(bed.roomId)) ?? 0;
+  }
 
   return {
     ...item,
@@ -118,8 +131,11 @@ async function getOrgDetail(orgId: string): Promise<PlatformOrgDetailDTO> {
       city: h.address?.city ?? '',
       category: h.category,
       status: h.status,
-      beds: bedsByHostel.get(idOf(h._id))?.beds ?? 0,
-      occupied: bedsByHostel.get(idOf(h._id))?.occupied ?? 0,
+      ...totals.get(idOf(h))!,
+      createdAt: h.createdAt.toISOString(),
+      address: [h.address?.line1, h.address?.line2, h.address?.city, h.address?.district, h.address?.state, h.address?.pincode].filter(Boolean).join(', '),
+      contacts: h.contactPhones?.length ? h.contactPhones : h.contactPhone ? [h.contactPhone] : [],
+      photos: (h.photos ?? []).map((p) => ({ id: idOf(p._id), category: p.category ?? 'exterior' })),
     })),
   };
 }
@@ -129,6 +145,113 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Mounted at /v1/platform. Super admin panel only. */
 export const platformRouter = Router();
 platformRouter.use(authenticate, requireSuperAdmin);
+
+platformRouter.get('/organizations/:orgId/hostels/:hostelId/photos/:photoId', async (req, res) => {
+  const photoId = idParam(req.params.photoId, 'Photo');
+  const hostel = await Hostel.findOne({
+    _id: idParam(req.params.hostelId, 'Hostel'),
+    organizationId: idParam(req.params.orgId, 'Organization'),
+  }).select('photos').lean();
+  const photo = hostel?.photos?.find((p) => idOf(p._id) === photoId);
+  if (!photo) throw notFound('Photo');
+  const object = await storage.get(photo.key);
+  res.setHeader('Content-Type', photo.contentType);
+  res.setHeader('Cache-Control', 'private, no-store');
+  object.body.on('error', () => res.destroy());
+  object.body.pipe(res);
+});
+
+platformRouter.get('/organizations/:orgId/tenants', async (req, res) => {
+  const organizationId = idParam(req.params.orgId, 'Organization');
+  const { hostelId, page, limit, q } = parse(studentListQuerySchema, req.query);
+  const digits = q?.replace(/\D/g, '') ?? '';
+  const filter = {
+    organizationId,
+    status: { $in: [...RESIDENT_STUDENT_STATUSES] },
+    ...(hostelId && { hostelId }),
+    ...(q && { $or: [
+      { name: new RegExp(escapeRegex(q), 'i') },
+      { memberCode: q.toUpperCase() },
+      ...(digits.length >= 3 ? [{ phone: new RegExp(digits) }] : []),
+    ] }),
+  };
+  // Earlier stays and voided receipts must not activate a new admission.
+  const paidStays = await Payment.distinct('stayId', {
+    organizationId, ...(hostelId && { hostelId }), status: 'success', stayId: { $ne: null },
+  });
+  const paidIds = new Set(paidStays.map((id) => String(id)));
+  const active = { ...filter, currentStayId: { $in: paidStays } };
+  const deactive = { ...filter, currentStayId: { $nin: paidStays } };
+  const section = req.query.section;
+  const selected = section === 'active' ? active : section === 'deactive' ? deactive : filter;
+  const [activeCount, deactiveCount, students] = await Promise.all([
+    Student.countDocuments(active),
+    Student.countDocuments(deactive),
+    Student.find(selected).select('name phone memberCode status hostelId currentBedId currentStayId institution')
+      .sort({ name: 1, _id: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+  ]);
+  const [beds, stays] = await Promise.all([
+    Bed.find({ organizationId, _id: { $in: students.map((s) => s.currentBedId) } }).select('roomId hostelId code').lean(),
+    Stay.find({ organizationId, _id: { $in: students.map((s) => s.currentStayId) } }).select('admissionDate').lean(),
+  ]);
+  const rooms = await Room.find({ organizationId, _id: { $in: beds.map((b) => b.roomId) } }).select('number').lean();
+  const bedById = new Map(beds.map((b) => [idOf(b), b]));
+  const roomById = new Map(rooms.map((r) => [idOf(r), r.number]));
+  const admissionById = new Map(stays.map((s) => [idOf(s), s.admissionDate]));
+  const data = students.map((s): PlatformTenantDTO => {
+    const bed = s.currentBedId ? bedById.get(idOf(s.currentBedId)) : undefined;
+    return {
+      paymentActive: !!s.currentStayId && paidIds.has(idOf(s.currentStayId)),
+      id: idOf(s), name: s.name, phone: s.phone, memberCode: s.memberCode ?? null, status: s.status,
+      admissionDate: s.currentStayId ? admissionById.get(idOf(s.currentStayId)) ?? null : null,
+      roomNumber: bed ? roomById.get(idOf(bed.roomId)) ?? null : null,
+      bedNumber: bed?.code ?? null,
+      institutionType: s.institution?.type ?? null,
+      institutionName: s.institution?.name ?? null,
+      institutionPhone: s.institution?.contactPhone ?? null,
+      course: s.institution?.course ?? null,
+      year: s.institution?.year ?? null,
+    };
+  });
+  res.setHeader('Cache-Control', 'private, no-store');
+  const total = section === 'active' ? activeCount : section === 'deactive' ? deactiveCount : activeCount + deactiveCount;
+  res.json({ data, meta: { page, limit, total }, counts: { active: activeCount, deactive: deactiveCount } });
+});
+
+platformRouter.get('/organizations/:orgId/tenants/:tenantId', async (req, res) => {
+  const organizationId = idParam(req.params.orgId, 'Organization');
+  const studentId = idParam(req.params.tenantId, 'Tenant');
+  const student = await Student.findOne({
+    _id: studentId, organizationId, status: { $in: [...RESIDENT_STUDENT_STATUSES] },
+  }).lean();
+  if (!student) throw notFound('Tenant');
+  const [ctx, stays, allocations] = await Promise.all([
+    buildListContext(organizationId, [student]),
+    Stay.find({ organizationId, studentId }).sort({ admissionDate: -1 }).lean(),
+    BedAllocation.find({ organizationId, studentId }).sort({ from: -1 }).lean(),
+  ]);
+  const data = toStudentDetailDTO(student, ctx, stays, allocations);
+  data.photoPath = data.photoPath ? '/v1/platform/organizations/' + organizationId + '/tenants/' + studentId + '/photo' : null;
+  await audit(req, { action: 'platform.tenant.view', entityType: 'Student', entityId: studentId, organizationId });
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ data });
+});
+
+platformRouter.get('/organizations/:orgId/tenants/:tenantId/photo', async (req, res) => {
+  const student = await Student.findOne({
+    _id: idParam(req.params.tenantId, 'Tenant'),
+    organizationId: idParam(req.params.orgId, 'Organization'),
+    status: { $in: [...RESIDENT_STUDENT_STATUSES] },
+  }).select('documents').lean();
+  const photo = [...(student?.documents ?? [])].reverse()
+    .find((d) => d.kind === 'student_photo' && d.contentType.startsWith('image/'));
+  if (!photo) throw notFound('Photo');
+  const object = await storage.get(photo.key);
+  res.setHeader('Content-Type', photo.contentType);
+  res.setHeader('Cache-Control', 'private, no-store');
+  object.body.on('error', () => res.destroy());
+  object.body.pipe(res);
+});
 
 platformRouter.get('/stats', async (_req, res) => {
   const [orgRows, hostels, beds, activeStudents, users] = await Promise.all([

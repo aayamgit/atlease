@@ -40,7 +40,7 @@ export async function callApi(
     userAgent?: string | null;
     clientIp?: string | null;
   },
-): Promise<{ status: number; json: Json | null }> {
+): Promise<{ status: number; json: Json | null; image?: Response }> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (init.body) headers['Content-Type'] = 'application/json';
   if (init.accessToken) headers.Authorization = `Bearer ${init.accessToken}`;
@@ -53,6 +53,9 @@ export async function callApi(
   }
   try {
     const res = await fetch(`${API_URL}${path}`, { method: init.method, headers, body: init.body, cache: 'no-store' });
+    if (res.ok && /^image\/(jpeg|png|webp|avif|gif)$/i.test(res.headers.get('content-type') ?? '')) {
+      return { status: res.status, json: null, image: res };
+    }
     const json = res.status === 204 ? null : await res.json().catch(() => null);
     return { status: res.status, json: isObject(json) ? json : null };
   } catch {
@@ -155,7 +158,15 @@ export async function forwardToApi(request: NextRequest, apiPath: string, kind: 
   const tokenData = carriesTokens(data) ? data : null;
   const payload = result.json && tokenData ? { ...result.json, data: withoutTokens(tokenData) } : result.json;
 
-  const response = toResponse(result.status, payload);
+  const response = result.image
+    ? new NextResponse(result.image.body, {
+        headers: {
+          'Content-Type': result.image.headers.get('content-type')!,
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      })
+    : toResponse(result.status, payload);
   if (refreshed) setTokenCookies(response, refreshed, kind);
   if (tokenData) setTokenCookies(response, tokenData, kind);
   if (result.status === 401) clearTokens(response, kind);

@@ -566,6 +566,17 @@ export interface PlatformOrgListItemDTO {
   activeStudents: number;
 }
 
+export interface PlatformTenantDTO extends Pick<StudentListItemDTO, 'id' | 'name' | 'phone' | 'memberCode' | 'status' | 'admissionDate'> {
+  paymentActive: boolean;
+  roomNumber: string | null;
+  bedNumber: string | null;
+  institutionType: InstitutionType | null;
+  institutionName: string | null;
+  institutionPhone: string | null;
+  course: string | null;
+  year: string | null;
+}
+
 export interface PlatformOrgDetailDTO extends PlatformOrgListItemDTO {
   email: string | null;
   city: string | null;
@@ -576,6 +587,12 @@ export interface PlatformOrgDetailDTO extends PlatformOrgListItemDTO {
     name: string;
     code: string;
     city: string;
+    address: string;
+    contacts: string[];
+    createdAt: string;
+    rooms: number;
+    maxMonthlyRentPaise: number;
+    photos: { id: string; category: string }[];
     category: HostelCategory;
     status: HostelStatus;
     beds: number;

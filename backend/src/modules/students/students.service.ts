@@ -51,7 +51,8 @@ function profileFields(input: Partial<StudentProfileInput> | UpdateStudentInput)
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Loads hostel names, bed labels and current stays for a page of students. */
-async function buildListContext(
+export async function buildListContext(
+  organizationId: string,
   students: Array<{
     hostelId?: Types.ObjectId | null;
     currentBedId?: Types.ObjectId | null;
@@ -64,9 +65,9 @@ async function buildListContext(
       return id ? [id] : [];
     });
   const [hostels, beds, stays] = await Promise.all([
-    Hostel.find({ _id: { $in: ids((s) => s.hostelId) } }).select('name code').lean(),
-    Bed.find({ _id: { $in: ids((s) => s.currentBedId) } }).select('label').lean(),
-    Stay.find({ _id: { $in: ids((s) => s.currentStayId) } }).lean(),
+    Hostel.find({ organizationId, _id: { $in: ids((s) => s.hostelId) } }).select('name code').lean(),
+    Bed.find({ organizationId, _id: { $in: ids((s) => s.currentBedId) } }).select('label').lean(),
+    Stay.find({ organizationId, _id: { $in: ids((s) => s.currentStayId) } }).lean(),
   ]);
   return {
     hostels: new Map(hostels.map((h) => [idOf(h._id), { id: idOf(h._id), name: h.name, code: h.code }])),
@@ -121,7 +122,7 @@ export async function listStudents(
       .limit(query.limit)
       .lean(),
   ]);
-  const ctx = await buildListContext(students);
+  const ctx = await buildListContext(m.organizationId, students);
   return {
     data: students.map((s) => toStudentListItemDTO(s, ctx)),
     meta: { page: query.page, limit: query.limit, total },
@@ -131,7 +132,7 @@ export async function listStudents(
 export async function getStudentDetail(m: MembershipContext, studentId: string): Promise<StudentDetailDTO> {
   const student = await findAccessibleStudent(m, studentId);
   const [ctx, stays, allocations] = await Promise.all([
-    buildListContext([student]),
+    buildListContext(m.organizationId, [student]),
     Stay.find({ studentId: student._id }).sort({ admissionDate: -1, createdAt: -1 }).lean(),
     BedAllocation.find({ studentId: student._id }).sort({ from: -1, createdAt: -1 }).lean(),
   ]);
