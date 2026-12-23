@@ -100,11 +100,21 @@ export function toResponse(status: number, json: Json | null): NextResponse {
   return json === null ? new NextResponse(null, { status }) : NextResponse.json(json, { status });
 }
 
-/** State-changing requests must come from this site's own pages. */
+/**
+ * State-changing requests must come from this site's own pages: the browser's Origin must name the
+ * host the request was sent to. Compared with the Host header, not nextUrl, because a dev server
+ * bound to 0.0.0.0 (or a proxy) sees a different address than the one in the browser.
+ */
 export function isCrossSite(request: NextRequest): boolean {
   if (request.method === 'GET' || request.method === 'HEAD') return false;
   const origin = request.headers.get('origin');
-  return origin !== null && origin !== request.nextUrl.origin;
+  if (origin === null) return false;
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
+  try {
+    return host === null || new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
 }
 
 async function refresh(refreshToken: string, clientIp: string | null): Promise<Json | null> {
