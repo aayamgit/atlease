@@ -11,7 +11,7 @@ import { Invoice, Payment } from '../../models/finance';
 import { Hostel } from '../../models/property';
 import { Student } from '../../models/residents';
 import { getSmsProvider } from '../auth/sms';
-import { sendPushToUsers } from '../notifications/push.service';
+import { notify } from '../notifications/notify';
 import { sendWhatsAppTemplate, whatsappReady } from '../notifications/whatsapp';
 import { monthsLabel } from '../reminders/reminders.service';
 import { receiptPdfUrl } from './queries';
@@ -70,12 +70,26 @@ export async function notifyPaymentReceived(paymentId: string): Promise<{ whatsa
     }
     let push = 0;
     if (login) {
-      const result = await sendPushToUsers([idOf(login.userId)], {
+      const result = await notify([login.userId], {
         title: 'Payment received',
         body: `Rs ${rupees(payment.amount)} received for ${month} at ${hostelName}. Tap for your receipt.`,
-        data: { type: 'payment_received', url: link, paymentId: idOf(payment._id) },
+        kind: 'payment_received',
+        data: { url: link, paymentId: idOf(payment._id) },
+        organizationId: payment.organizationId,
       });
       push = result.sent;
+    }
+    // The owner hears of every payment they did not take themselves (online, link, staff).
+    const owners = await Membership.find({ organizationId: payment.organizationId, role: 'owner', status: 'active' }).select('userId').lean();
+    const others = owners.map((o) => idOf(o.userId)).filter((id) => !payment.collectedBy || id !== idOf(payment.collectedBy));
+    if (others.length) {
+      await notify(others, {
+        title: `Rs ${rupees(payment.amount)} received`,
+        body: `${student.name} paid for ${month} (${payment.mode === 'cashfree' ? 'online' : payment.mode}). Receipt ${payment.receiptNumber}.`,
+        kind: 'payment_received',
+        data: { paymentId: idOf(payment._id), studentId: idOf(payment.studentId) },
+        organizationId: payment.organizationId,
+      });
     }
     return { whatsapp, sms, push };
   } catch (err) {

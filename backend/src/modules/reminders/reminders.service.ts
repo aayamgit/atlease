@@ -20,7 +20,7 @@ import { Student } from '../../models/residents';
 import { getSmsProvider } from '../auth/sms';
 import type { PayContext } from '../billing/payment-page';
 import { financeScope } from '../billing/queries';
-import { sendPushToUsers } from '../notifications/push.service';
+import { notify } from '../notifications/notify';
 import { sendWhatsAppTemplate, whatsappReady } from '../notifications/whatsapp';
 
 /** A reminder's link works this long. */
@@ -178,10 +178,12 @@ export async function sendReminders(
     let pushed = 0;
     const userId = userOf.get(idOf(student._id));
     if (wantPush && userId) {
-      const push = await sendPushToUsers([userId], {
+      const push = await notify([userId], {
         title: 'Rent due',
         body: `Rs ${rupees(due)} for ${month} is due at ${hostel}. Tap to pay by cash or online.`,
-        data: { type: 'rent_due', url: link },
+        kind: 'rent_due',
+        data: { url: link },
+        organizationId: m.organizationId,
       });
       pushed = push.sent;
       result.push.sent += push.sent;

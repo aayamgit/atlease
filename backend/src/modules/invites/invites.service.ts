@@ -21,6 +21,7 @@ import { Student } from '../../models/residents';
 import { requestOtp, verifyOtp } from '../auth/otp.service';
 import { admitStudent } from '../students/students.service';
 import { sendWhatsAppTemplate, whatsappReady } from '../notifications/whatsapp';
+import { notify } from '../notifications/notify';
 
 type InviteLike = Pick<
   AdmissionInviteDoc,
@@ -262,6 +263,14 @@ export async function submitInvite(token: string, input: SubmitInviteInput): Pro
     { _id: invite._id },
     { $set: { status: 'submitted', studentId: student.id, submittedAt: new Date() } },
   );
+  // Whoever sent the link hears that the form is in.
+  await notify([invite.createdBy], {
+    title: `${student.name} filled the admission form`,
+    body: `Bed ${student.bedLabel ?? ''} at ${hostel.name}. The admission is done; check the details and take the first payment.`,
+    kind: 'admission',
+    data: { studentId: student.id },
+    organizationId: invite.organizationId,
+  });
   // The uploaded photos and papers now belong to the student (the files stay where they are).
   if (invite.documents.length > 0) {
     const kinds = invite.documents.map((d) => d.kind);
