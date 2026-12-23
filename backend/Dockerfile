@@ -14,7 +14,6 @@ COPY package.json package-lock.json ./
 COPY backend/package.json backend/
 COPY shared/package.json shared/
 COPY frontend/package.json frontend/
-COPY admin/package.json admin/
 COPY mobile/package.json mobile/
 RUN npm ci --workspace @atlease/backend --ignore-scripts
 COPY shared shared
@@ -30,7 +29,6 @@ COPY package.json package-lock.json ./
 COPY backend/package.json backend/
 COPY shared/package.json shared/
 COPY frontend/package.json frontend/
-COPY admin/package.json admin/
 COPY mobile/package.json mobile/
 RUN npm ci --workspace @atlease/backend --omit=dev --ignore-scripts && npm cache clean --force
 # The build bundles shared/ into dist, so only the compiled backend is copied.
