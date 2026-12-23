@@ -98,13 +98,21 @@ describe('super admin', () => {
     expect(after.hostels).toBe(before.hostels + 1);
     expect(after.beds).toBe(before.beds + 6);
 
+    // A second hostel: the list shows the first-added one first, and search finds hostels too.
+    const second = await createHostel(owner.token, { name: 'Zephyr Residency', code: 'ZEPHYR' });
     const orgs = await api()
       .get('/v1/platform/organizations?q=Platform%20Check')
       .set(bearer(admin.accessToken))
       .expect(200);
     expect(orgs.body.data).toEqual([
-      expect.objectContaining({ id: owner.organizationId, hostelCount: 1, bedCount: 6, owner: expect.objectContaining({ phone: owner.phone }) }),
+      expect.objectContaining({ id: owner.organizationId, hostelCount: 2, bedCount: 6, owner: expect.objectContaining({ phone: owner.phone }) }),
     ]);
+    expect(orgs.body.data[0].hostelNames).toHaveLength(2);
+    expect(orgs.body.data[0].hostelNames[1]).toBe(second.name);
+    for (const q of ['zephyr res', 'ZEPHYR']) {
+      const found = await api().get(`/v1/platform/organizations?q=${encodeURIComponent(q)}`).set(bearer(admin.accessToken)).expect(200);
+      expect(found.body.data.map((o: { id: string }) => o.id)).toEqual([owner.organizationId]);
+    }
 
     const detail = await api().get(`/v1/platform/organizations/${owner.organizationId}`).set(bearer(admin.accessToken)).expect(200);
     expect(detail.body.data.hostels[0]).toMatchObject({ code: 'SUN', beds: 6, occupied: 0 });

@@ -560,6 +560,8 @@ export interface PlatformOrgListItemDTO {
   createdAt: string;
   owner: { id: string; name: string | null; phone: string } | null;
   hostelCount: number;
+  /** Names of the business's active hostels, first-added first, so a hostel can be spotted in the list. */
+  hostelNames: string[];
   bedCount: number;
   activeStudents: number;
 }

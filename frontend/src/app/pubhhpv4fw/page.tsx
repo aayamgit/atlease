@@ -374,7 +374,7 @@ export default function OrganizationsPage() {
         <div className="flex flex-wrap gap-3">
           <input
             className="w-72 rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-indigo-600"
-            placeholder="Search business name"
+            placeholder="Search business or hostel"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -400,7 +400,7 @@ export default function OrganizationsPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 text-slate-500">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Business</th>
+                  <th className="px-4 py-3 font-medium">Hostel</th>
                   <th className="px-4 py-3 font-medium">Owner</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Trial ends</th>
@@ -416,7 +416,13 @@ export default function OrganizationsPage() {
                     key={o.id}
                     onClick={() => setSelected(o.id)}
                     className={`cursor-pointer border-b border-slate-100 last:border-0 hover:bg-slate-50 ${selected === o.id ? 'bg-indigo-50' : ''}`}>
-                    <td className="px-4 py-3 font-medium">{o.name}</td>
+                    <td className="px-4 py-3">
+                      <p className="font-medium">{o.hostelNames[0] ?? 'No hostel yet'}</p>
+                      <p className="text-xs text-slate-500">
+                        {o.name}
+                        {o.hostelNames.length > 1 ? ` · +${o.hostelNames.length - 1} more` : ''}
+                      </p>
+                    </td>
                     <td className="px-4 py-3">{o.owner ? `${o.owner.name ?? '—'} · ${formatPhone(o.owner.phone)}` : '—'}</td>
                     <td className="px-4 py-3">
                       <StatusBadge status={o.status} />

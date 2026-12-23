@@ -48,13 +48,18 @@ type OrgLean = {
 
 async function toListItems(orgs: OrgLean[]): Promise<PlatformOrgListItemDTO[]> {
   const ids = orgs.map((o) => o._id);
-  const [owners, hostels, beds, students] = await Promise.all([
+  const [owners, hostelDocs, beds, students] = await Promise.all([
     User.find({ _id: { $in: orgs.map((o) => o.ownerUserId) } }).select('name phone').lean(),
-    countBy(Hostel, { status: 'active' }, ids),
+    Hostel.find({ organizationId: { $in: ids }, status: 'active' }).select('organizationId name').sort({ createdAt: 1 }).lean(),
     countBy(Bed, { deletedAt: null }, ids),
     countBy(Student, { status: { $in: LIVING_STATUSES } }, ids),
   ]);
   const ownerById = new Map(owners.map((u) => [idOf(u._id), u]));
+  const hostelNames = new Map<string, string[]>();
+  for (const h of hostelDocs) {
+    const key = idOf(h.organizationId);
+    hostelNames.set(key, [...(hostelNames.get(key) ?? []), h.name]);
+  }
   return orgs.map((o) => {
     const owner = ownerById.get(idOf(o.ownerUserId));
     const id = idOf(o._id);
@@ -66,7 +71,8 @@ async function toListItems(orgs: OrgLean[]): Promise<PlatformOrgListItemDTO[]> {
       trialEndsAt: o.trialEndsAt?.toISOString() ?? null,
       createdAt: o.createdAt.toISOString(),
       owner: owner ? { id: idOf(owner._id), name: owner.name ?? null, phone: owner.phone } : null,
-      hostelCount: hostels.get(id) ?? 0,
+      hostelCount: hostelNames.get(id)?.length ?? 0,
+      hostelNames: hostelNames.get(id) ?? [],
       bedCount: beds.get(id) ?? 0,
       activeStudents: students.get(id) ?? 0,
     };
@@ -148,7 +154,12 @@ platformRouter.get('/organizations', async (req, res) => {
   const query = parse(platformOrgQuerySchema, req.query);
   const filter: Record<string, unknown> = {};
   if (query.status) filter.status = query.status;
-  if (query.q) filter.name = new RegExp(escapeRegex(query.q), 'i');
+  if (query.q) {
+    // Search by business name, or by the name or code of any of its hostels.
+    const pattern = new RegExp(escapeRegex(query.q), 'i');
+    const byHostel = await Hostel.distinct('organizationId', { $or: [{ name: pattern }, { code: pattern }] });
+    filter.$or = [{ name: pattern }, { _id: { $in: byHostel } }];
+  }
   const [total, orgs] = await Promise.all([
     Organization.countDocuments(filter),
     Organization.find(filter)
