@@ -14,3 +14,4 @@ export * from './schemas/finance';
 export * from './api-types';
 export * from './payment-gateways';
 export * from './platform-admin';
+export * from './collections';

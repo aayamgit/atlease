@@ -122,7 +122,7 @@ async function cautionHeld(match: Record<string, unknown>): Promise<number> {
 }
 
 /** Mongo match for finance records the member may see, optionally one hostel. */
-function financeScope(m: MembershipContext, hostelId?: string): Record<string, unknown> {
+export function financeScope(m: MembershipContext, hostelId?: string): Record<string, unknown> {
   const organizationId = toObjectId(m.organizationId);
   if (hostelId) {
     if (!canAccessHostel(m, hostelId)) throw notFound('Hostel');

@@ -20,6 +20,7 @@ import { parse } from '../../lib/validate';
 import { requirePermission, requireRole } from '../../middleware/auth';
 import { Student } from '../../models/residents';
 import { createStudentOrder, verifyStudentOrder } from '../gateway/gateway.service';
+import { getDeposits, getMonthlyCollection } from './monthly';
 import { confirmCashPayment, listCashCollectors, requestCashPayment } from './cash';
 import { runBillingJobs } from './invoices';
 import { collectPayment, createCharge, discountInvoice, voidInvoice, voidPayment, waiveInvoice } from './payments';
@@ -164,6 +165,18 @@ billingRouter.post('/invoices/:invoiceId/void', requirePermission('payment.void'
 billingRouter.get('/collections/summary', requirePermission('fee.read'), async (req, res) => {
   const query = parse(collectionsQuerySchema, req.query);
   res.json({ data: await getCollectionsSummary(getMembership(req), query) });
+});
+
+/** Rent and charges for one month: collected, pending (earlier months carried in), paid and due lists. */
+billingRouter.get('/collections/monthly', requirePermission('fee.read'), async (req, res) => {
+  const query = parse(collectionsQuerySchema, req.query);
+  res.json({ data: await getMonthlyCollection(getMembership(req), { ...query, month: query.month ?? todayISO().slice(0, 7) }) });
+});
+
+/** Caution deposits: held, still to collect, and to refund to tenants who have left. */
+billingRouter.get('/collections/deposits', requirePermission('fee.read'), async (req, res) => {
+  const query = parse(collectionsQuerySchema, req.query);
+  res.json({ data: await getDeposits(getMembership(req), query) });
 });
 
 billingRouter.get('/collections/dues', requirePermission('fee.read'), async (req, res) => {

@@ -1,8 +1,10 @@
 import {
   todayISO,
   type CollectionsSummaryDTO,
+  type DepositsDTO,
   type DuesItemDTO,
   type InvoiceDTO,
+  type MonthlyCollectionDTO,
   type PaginatedResponse,
   type PaymentMode,
   type ReceiptDTO,
@@ -17,6 +19,8 @@ export const financeKeys = {
   summary: ['collections', 'summary'] as const,
   dues: (overdueOnly: boolean) => ['collections', 'dues', overdueOnly] as const,
   todayPayments: ['collections', 'today'] as const,
+  monthly: (month: string, hostelId: string | null) => ['collections', 'monthly', month, hostelId] as const,
+  deposits: (hostelId: string | null) => ['collections', 'deposits', hostelId] as const,
   invoice: (invoiceId: string) => ['invoice', invoiceId] as const,
   receipt: (paymentId: string) => ['receipt', paymentId] as const,
 };
@@ -47,6 +51,22 @@ export const useDues = (overdueOnly: boolean) =>
     queryKey: financeKeys.dues(overdueOnly),
     queryFn: () =>
       api.page<PaginatedResponse<DuesItemDTO>>(`/v1/collections/dues?limit=100${overdueOnly ? '&overdueOnly=true' : ''}`),
+  });
+
+/** Rent and charges of one month (YYYY-MM): collected, pending with earlier months, paid and due lists. */
+export const useMonthlyCollection = (month: string, hostelId: string | null) =>
+  useQuery({
+    queryKey: financeKeys.monthly(month, hostelId),
+    queryFn: () =>
+      api.get<MonthlyCollectionDTO>(`/v1/collections/monthly?month=${month}${hostelId ? `&hostelId=${hostelId}` : ''}`),
+  });
+
+/** Caution deposits: held, to collect, and to refund. */
+export const useDeposits = (hostelId: string | null, enabled = true) =>
+  useQuery({
+    queryKey: financeKeys.deposits(hostelId),
+    queryFn: () => api.get<DepositsDTO>(`/v1/collections/deposits${hostelId ? `?hostelId=${hostelId}` : ''}`),
+    enabled,
   });
 
 export const useTodayPayments = (enabled = true) =>
