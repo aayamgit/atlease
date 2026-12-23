@@ -1,6 +1,6 @@
 'use client';
 
-import { formatPhone, normalizePhone, type LoginResponseDTO, type OtpRequestResponseDTO } from '@atlease/shared';
+import { formatPhone, normalizePhone, OTP_LENGTH, type LoginResponseDTO, type OtpRequestResponseDTO } from '@atlease/shared';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/client';
@@ -98,14 +98,14 @@ export default function LoginPage() {
             <input
               className={`${input} tracking-[0.5em]`}
               value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH))}
               inputMode="numeric"
               autoComplete="one-time-code"
-              placeholder="••••••"
+              placeholder={'•'.repeat(OTP_LENGTH)}
               autoFocus
             />
             {error && <p className="text-sm text-red-600">{error}</p>}
-            <button className={primary} disabled={busy || code.length !== 6}>
+            <button className={primary} disabled={busy || code.length !== OTP_LENGTH}>
               {busy ? 'Checking…' : 'Verify'}
             </button>
             <button type="button" className="text-sm text-teal-700" onClick={() => setStep('phone')}>

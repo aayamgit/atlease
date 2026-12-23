@@ -9,6 +9,7 @@ import {
   type GatewayOrderResultDTO,
   type InvitePaymentDTO,
   type ReceiptDTO,
+  OTP_LENGTH,
 } from '@atlease/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/client';
@@ -252,10 +253,10 @@ export function InvitePayment({ token }: { token: string }) {
                   <input
                     className={input}
                     inputMode="numeric"
-                    maxLength={6}
-                    placeholder="6-digit OTP"
+                    maxLength={OTP_LENGTH}
+                    placeholder={`${OTP_LENGTH}-digit OTP`}
                     value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH))}
                   />
                   <button type="button" className="justify-self-start text-sm font-semibold text-[#1F2266]" onClick={resetOtp}>
                     Send a new OTP
@@ -266,7 +267,7 @@ export function InvitePayment({ token }: { token: string }) {
               <button
                 type="button"
                 className={primary}
-                disabled={busy || !collector || (waitingOtp && otp.length < 4)}
+                disabled={busy || !collector || (waitingOtp && otp.length !== OTP_LENGTH)}
                 onClick={() => void cashNext()}>
                 {busy ? 'Please wait…' : waitingOtp ? 'Confirm payment' : collector ? `Send OTP to ${collector.name.split(' ')[0]}` : 'Choose who has the cash'}
               </button>

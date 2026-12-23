@@ -1,4 +1,4 @@
-import { formatPhone, passwordSchema, type HostelSummaryDTO } from '@atlease/shared';
+import { formatPhone, OTP_LENGTH, passwordSchema, type HostelSummaryDTO } from '@atlease/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
@@ -67,8 +67,8 @@ export default function VerifyScreen() {
   };
 
   const submit = async () => {
-    if (!/^\d{6}$/.test(code)) {
-      setError('Enter the 6-digit OTP');
+    if (code.length !== OTP_LENGTH) {
+      setError(`Enter the ${OTP_LENGTH}-digit OTP`);
       return;
     }
     const checked = passwordSchema.safeParse(password);
@@ -111,20 +111,20 @@ export default function VerifyScreen() {
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen title={TITLES[mode]} back>
         <AppText color="textSecondary">
-          Enter the 6-digit OTP sent by SMS to {formatPhone(phone)}, then choose a password for logging in.
+          Enter the {OTP_LENGTH}-digit OTP sent by SMS to {formatPhone(phone)}, then choose a password for logging in.
         </AppText>
         <TextField
           label="OTP"
           value={code}
           onChangeText={(text) => {
-            setCode(text.replace(/\D/g, '').slice(0, 6));
+            setCode(text.replace(/\D/g, '').slice(0, OTP_LENGTH));
             setError(null);
           }}
-          placeholder="••••••"
+          placeholder={'•'.repeat(OTP_LENGTH)}
           keyboardType="number-pad"
           autoComplete="sms-otp"
           textContentType="oneTimeCode"
-          maxLength={6}
+          maxLength={OTP_LENGTH}
           autoFocus
         />
         <TextField

@@ -33,7 +33,7 @@ describe('OTP login', () => {
 
     const phone = nextPhone();
     await api().post('/v1/auth/otp/request').send({ phone }).expect(200);
-    const wrong = await api().post('/v1/auth/otp/verify').send({ phone, code: '000000' }).expect(400);
+    const wrong = await api().post('/v1/auth/otp/verify').send({ phone, code: '0000' }).expect(400);
     expect(wrong.body.error.code).toBe('OTP_INVALID');
     expect(wrong.body.error.details.attemptsLeft).toBe(4);
 
@@ -47,7 +47,7 @@ describe('OTP login', () => {
     const phone = nextPhone();
     await api().post('/v1/auth/otp/request').send({ phone }).expect(200);
     for (let i = 0; i < 5; i++) {
-      await api().post('/v1/auth/otp/verify').send({ phone, code: '000000' }).expect(400);
+      await api().post('/v1/auth/otp/verify').send({ phone, code: '0000' }).expect(400);
     }
     const locked = await api().post('/v1/auth/otp/verify').send({ phone, code: TEST_OTP }).expect(400);
     expect(locked.body.error.code).toBe('OTP_EXPIRED');

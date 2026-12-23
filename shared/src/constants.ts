@@ -3,6 +3,9 @@
  * Values are stored in the database as-is, so never rename an existing value.
  */
 
+/** Every OTP (login, tenant form, cash confirmation) has this many digits. */
+export const OTP_LENGTH = 4;
+
 export const ROLES = [
   'owner',
   'manager',

@@ -7,6 +7,7 @@ import {
   randomInt,
   timingSafeEqual,
 } from 'node:crypto';
+import { OTP_LENGTH } from '@atlease/shared';
 import { env } from '../config/env';
 
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -16,7 +17,7 @@ export const keyedHash = (value: string) => createHmac('sha256', env.JWT_SECRET)
 
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString('base64url');
 
-export const generateOtp = () => randomInt(0, 1_000_000).toString().padStart(6, '0');
+export const generateOtp = () => randomInt(0, 10 ** OTP_LENGTH).toString().padStart(OTP_LENGTH, '0');
 
 export function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a);

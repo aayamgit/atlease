@@ -17,7 +17,7 @@ describe('SMSGatewayHub OTP SMS', () => {
   it('sends the DLT template with the code, sender and template ids', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ErrorCode: '000', ErrorMessage: 'Done', JobId: '42' })));
     vi.stubGlobal('fetch', fetchMock);
-    await smsGatewayHubProvider(config).sendOtp('+919876543210', '482913');
+    await smsGatewayHubProvider(config).sendOtp('+919876543210', '4829');
 
     const url = new URL(String((fetchMock.mock.calls[0] as unknown[])[0]));
     expect(url.origin + url.pathname).toBe(config.apiUrl);
@@ -25,7 +25,7 @@ describe('SMSGatewayHub OTP SMS', () => {
       APIKey: 'test-key',
       senderid: 'ATLEAS',
       number: '919876543210',
-      text: '482913 is your OTP for Atlease. Valid for 10 minutes.',
+      text: '4829 is your OTP for Atlease. Valid for 10 minutes.',
       EntityId: config.entityId,
       dlttemplateid: config.templateId,
       channel: '2',
@@ -34,6 +34,6 @@ describe('SMSGatewayHub OTP SMS', () => {
 
   it('reports a rejected message as a failure', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ErrorCode: '13', ErrorMessage: 'Invalid template' }))));
-    await expect(smsGatewayHubProvider(config).sendOtp('+919876543210', '111111')).rejects.toThrow('Could not send the OTP SMS');
+    await expect(smsGatewayHubProvider(config).sendOtp('+919876543210', '1111')).rejects.toThrow('Could not send the OTP SMS');
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { formatPhone, normalizePhone, type SessionInfoDTO } from '@atlease/shared';
+import { formatPhone, normalizePhone, OTP_LENGTH, type SessionInfoDTO } from '@atlease/shared';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { adminApi as api } from '@/lib/admin-client';
@@ -83,13 +83,13 @@ export default function AdminLoginPage() {
             <input
               className={`${input} tracking-[0.5em]`}
               value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH))}
               inputMode="numeric"
               autoComplete="one-time-code"
               autoFocus
             />
             {error && <p className="text-sm text-red-600">{error}</p>}
-            <button className={primary} disabled={busy || code.length !== 6}>
+            <button className={primary} disabled={busy || code.length !== OTP_LENGTH}>
               {busy ? 'Checking…' : 'Verify'}
             </button>
           </form>

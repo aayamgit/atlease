@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OTP_LENGTH } from '../constants';
 import { normalizePhone } from '../format';
 
 export const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
@@ -12,6 +13,12 @@ export const paiseSchema = z.number().int('Amount must be in paise').min(0).max(
 export const nameSchema = z.string().trim().min(2, 'Name is too short').max(80);
 
 export const emailSchema = z.email({ message: 'Enter a valid email' }).trim().toLowerCase().max(120);
+
+/** An OTP as typed: exactly OTP_LENGTH digits. */
+export const otpCodeSchema = z
+  .string()
+  .trim()
+  .regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `Enter the ${OTP_LENGTH}-digit OTP`);
 
 /** Accepts common Indian formats and returns E.164 (e.g. "+919876543210"). */
 export const phoneSchema = z

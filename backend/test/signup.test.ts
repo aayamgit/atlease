@@ -84,7 +84,7 @@ describe('sign up', () => {
     await api().post('/v1/auth/otp/request').send({ phone }).expect(200);
     const res = await api()
       .post('/v1/auth/register')
-      .send({ phone, code: '000000', password: 'secret-pass-1', name: 'Nobody', accountType: 'owner', hostel })
+      .send({ phone, code: '0000', password: 'secret-pass-1', name: 'Nobody', accountType: 'owner', hostel })
       .expect(400);
     expect(res.body.error.code).toBe('OTP_INVALID');
     await api().post('/v1/auth/login').send({ phone, password: 'secret-pass-1' }).expect(400);

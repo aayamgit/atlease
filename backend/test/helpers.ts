@@ -2,7 +2,7 @@ import type { HostelDTO, LoginResponseDTO, RoomDTO } from '@atlease/shared';
 import request from 'supertest';
 import { createApp } from '../src/app';
 
-export const TEST_OTP = '123456';
+export const TEST_OTP = '1234';
 export const SUPER_ADMIN_PHONE = '+919000000001';
 
 const app = createApp();

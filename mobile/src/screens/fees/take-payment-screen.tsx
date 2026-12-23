@@ -8,6 +8,7 @@ import {
   type GatewayOrderDTO,
   type GatewayOrderResultDTO,
   type ReceiptDTO,
+  OTP_LENGTH,
 } from '@atlease/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -161,7 +162,7 @@ export default function TakePaymentScreen() {
           <View style={styles.footer}>
             <Button
               title={footerTitle}
-              disabled={!method || (method === 'online' && (!acc.onlinePayments || acc.outstanding <= 0)) || (waitingOtp && otp.trim().length < 4)}
+              disabled={!method || (method === 'online' && (!acc.onlinePayments || acc.outstanding <= 0)) || (waitingOtp && otp.trim().length !== OTP_LENGTH)}
               loading={busy}
               onPress={() => void (method === 'online' ? payOnline() : cashNext())}
             />
@@ -291,10 +292,10 @@ export default function TakePaymentScreen() {
                 <TextField
                   label="OTP"
                   value={otp}
-                  onChangeText={(v) => setOtp(v.replace(/\D/g, '').slice(0, 6))}
+                  onChangeText={(v) => setOtp(v.replace(/\D/g, '').slice(0, OTP_LENGTH))}
                   keyboardType="number-pad"
-                  placeholder="6-digit OTP"
-                  maxLength={6}
+                  placeholder={`${OTP_LENGTH}-digit OTP`}
+                  maxLength={OTP_LENGTH}
                 />
                 <Pressable hitSlop={8} onPress={resetOtp}>
                   <AppText variant="label" color="primary">

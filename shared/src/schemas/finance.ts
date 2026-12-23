@@ -6,7 +6,7 @@ import {
   OFFLINE_PAYMENT_MODES,
   PAYMENT_MODES,
 } from '../constants';
-import { isoDateSchema, objectIdSchema, paginationSchema, paiseSchema } from './common';
+import { isoDateSchema, objectIdSchema, otpCodeSchema, paginationSchema, paiseSchema } from './common';
 
 const reasonSchema = z.string().trim().min(3, 'Give a reason (3+ characters)').max(300);
 const positivePaise = paiseSchema.refine((v) => v > 0, 'Amount must be more than zero');
@@ -54,7 +54,7 @@ export const cashConfirmSchema = z.object({
   collectorId: objectIdSchema,
   /** From the cash request; not needed when the cash is with the person recording it. */
   confirmationId: objectIdSchema.optional(),
-  otp: z.string().trim().regex(/^\d{4,8}$/, 'Enter the OTP').optional(),
+  otp: otpCodeSchema.optional(),
 });
 export type CashConfirmInput = z.infer<typeof cashConfirmSchema>;
 

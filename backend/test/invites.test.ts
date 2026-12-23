@@ -107,7 +107,7 @@ describe('admission links', () => {
   it('refuses a wrong OTP without admitting anyone', async () => {
     const { owner, hostel, token } = await setup();
     await api().post(`/v1/public/invites/${token}/otp`).expect(200);
-    const res = await api().post(`/v1/public/invites/${token}/submit`).send({ code: '000000', student: studentForm }).expect(400);
+    const res = await api().post(`/v1/public/invites/${token}/submit`).send({ code: '0000', student: studentForm }).expect(400);
     expect(res.body.error.code).toBe('OTP_INVALID');
     const rooms = (await api().get(`/v1/hostels/${hostel.id}/rooms`).set(bearer(owner.token)).expect(200)).body.data as RoomDTO[];
     expect(rooms[0]!.beds[0]!.status).toBe('reserved');
@@ -167,7 +167,7 @@ describe('admission links', () => {
     ).body.data as CashRequestDTO;
     await api()
       .post(`/v1/public/invites/${token}/payment/cash-confirm`)
-      .send({ amount: page.outstanding, collectorId: ownerId, confirmationId: req.confirmationId, otp: '000000' })
+      .send({ amount: page.outstanding, collectorId: ownerId, confirmationId: req.confirmationId, otp: '0000' })
       .expect(400);
     await api()
       .post(`/v1/public/invites/${token}/payment/cash-confirm`)

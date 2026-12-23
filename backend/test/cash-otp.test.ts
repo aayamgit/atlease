@@ -2,7 +2,7 @@ import { todayISO, type CashCollectorDTO, type CashRequestDTO, type ReceiptDTO, 
 import { describe, expect, it } from 'vitest';
 import { api, bearer, createOwner, login, nextPhone, setupHostel, studentInput } from './helpers';
 
-const TEST_OTP = '123456';
+const TEST_OTP = '1234';
 
 describe('cash confirmed by OTP', () => {
   it('records cash only after the person who has it gives the OTP', async () => {
@@ -48,7 +48,7 @@ describe('cash confirmed by OTP', () => {
 
     // No OTP, a wrong OTP, or a changed amount: nothing is recorded.
     await confirm({ amount: 500_000, collectorId: ownerId }).expect(400);
-    await confirm({ amount: 500_000, collectorId: ownerId, confirmationId: req.confirmationId, otp: '000000' }).expect(400);
+    await confirm({ amount: 500_000, collectorId: ownerId, confirmationId: req.confirmationId, otp: '0000' }).expect(400);
     await confirm({ amount: 900_000, collectorId: ownerId, confirmationId: req.confirmationId, otp: TEST_OTP }).expect(400);
     let acc = (await api().get(`/v1/students/${student.id}/account`).set(bearer(owner.token)).expect(200)).body.data as StudentAccountDTO;
     expect(acc.payments).toHaveLength(0);

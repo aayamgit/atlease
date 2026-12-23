@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { STUDENT_DOCUMENT_KINDS } from '../constants';
-import { isoDateSchema, nameSchema, objectIdSchema, paiseSchema, phoneSchema } from './common';
+import { isoDateSchema, nameSchema, objectIdSchema, otpCodeSchema, paiseSchema, phoneSchema } from './common';
 import { studentProfileSchema } from './people';
 
 /**
@@ -27,7 +27,7 @@ export const documentKindQuerySchema = z.object({
 
 /** What the tenant sends from the website: the OTP and their details. The phone is the invite's. */
 export const submitInviteSchema = z.object({
-  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit OTP'),
+  code: otpCodeSchema,
   student: studentProfileSchema.omit({ phone: true }),
 });
 export type SubmitInviteInput = z.infer<typeof submitInviteSchema>;

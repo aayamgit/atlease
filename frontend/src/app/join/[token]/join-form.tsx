@@ -13,6 +13,7 @@ import {
   type InstitutionType,
   type PublicInviteDTO,
   type StudentDocumentKind,
+  OTP_LENGTH,
 } from '@atlease/shared';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -318,8 +319,8 @@ export default function JoinForm() {
   };
 
   const submit = async () => {
-    if (!/^\d{6}$/.test(code)) {
-      setError('Enter the 6-digit OTP');
+    if (code.length !== OTP_LENGTH) {
+      setError(`Enter the ${OTP_LENGTH}-digit OTP`);
       return;
     }
     setBusy(true);
@@ -629,15 +630,15 @@ export default function JoinForm() {
             </>
           ) : (
             <>
-              <p className="text-slate-700">Enter the 6-digit OTP sent by SMS to {invite.phoneMasked}.</p>
+              <p className="text-slate-700">Enter the {OTP_LENGTH}-digit OTP sent by SMS to {invite.phoneMasked}.</p>
               <input
                 className={`${input} text-center text-2xl tracking-[0.5em]`}
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={6}
+                maxLength={OTP_LENGTH}
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                placeholder="••••••"
+                placeholder={'•'.repeat(OTP_LENGTH)}
                 autoFocus
               />
             </>

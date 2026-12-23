@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DEVICE_PLATFORMS, SIGNUP_ACCOUNT_TYPES } from '../constants';
-import { emailSchema, nameSchema, objectIdSchema, phoneSchema } from './common';
+import { emailSchema, nameSchema, objectIdSchema, otpCodeSchema, phoneSchema } from './common';
 import { signupHostelSchema } from './hostel';
 
 export const deviceInfoSchema = z.object({
@@ -14,7 +14,7 @@ export type OtpRequestInput = z.infer<typeof otpRequestSchema>;
 
 export const otpVerifySchema = z.object({
   phone: phoneSchema,
-  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit OTP'),
+  code: otpCodeSchema,
   device: deviceInfoSchema.optional(),
 });
 export type OtpVerifyInput = z.infer<typeof otpVerifySchema>;
@@ -34,7 +34,7 @@ export type PasswordLoginInput = z.infer<typeof passwordLoginSchema>;
 /** First-time password and forgotten password: prove the number with an OTP, then choose a password. */
 export const resetPasswordSchema = z.object({
   phone: phoneSchema,
-  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit OTP'),
+  code: otpCodeSchema,
   password: passwordSchema,
   device: deviceInfoSchema.optional(),
 });
@@ -47,7 +47,7 @@ export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export const registerSchema = z
   .object({
     phone: phoneSchema,
-    code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit OTP'),
+    code: otpCodeSchema,
     password: passwordSchema,
     name: nameSchema,
     accountType: z.enum(SIGNUP_ACCOUNT_TYPES, { message: 'Choose who you are' }),

@@ -1,4 +1,4 @@
-import { normalizePhone } from '@atlease/shared';
+import { normalizePhone, OTP_LENGTH } from '@atlease/shared';
 import { z } from 'zod';
 
 // Local development reads apps/api/.env. Production (DigitalOcean) and tests set real env vars.
@@ -69,7 +69,7 @@ const schema = z
     /** Fixed OTP for local development and tests. Refused in production. */
     OTP_DEV_CODE: z
       .string()
-      .regex(/^\d{6}$/)
+      .regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `OTP_DEV_CODE must be ${OTP_LENGTH} digits`)
       .optional(),
     OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(0).default(30),
 

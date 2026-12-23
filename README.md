@@ -33,7 +33,7 @@ cd frontend && npm run dev    # website on http://localhost:3000  (copy .env.exa
 cd mobile && npm start        # Expo dev server; press "a" for the Android emulator
 ```
 
-With `OTP_DEV_CODE=123456` in `backend/.env`, every OTP is `123456` locally, so no SMS is needed.
+With `OTP_DEV_CODE=1234` in `backend/.env`, every OTP is `1234` locally, so no SMS is needed.
 
 > **MongoDB:** the API uses transactions, which need a replica set. `npm run db`, MongoDB Atlas and
 > DigitalOcean Managed MongoDB all work. A plain standalone `mongod` (like a default Windows
