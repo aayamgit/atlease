@@ -45,6 +45,8 @@ export const staffProfileSchema = z.object({
 export type StaffProfileInput = z.infer<typeof staffProfileSchema>;
 
 export const updateStaffProfileSchema = z.object({
+  /** Their name as the business knows it (fixes a typo made when adding them). */
+  name: nameSchema.optional(),
   designation: z.string().trim().max(60).optional(),
   gender: z.enum(GENDERS).optional(),
   dob: isoDateSchema.optional(),
@@ -142,6 +144,10 @@ export const updateStudentSchema = z.object({
   guardians: z.array(guardianSchema).max(4).optional(),
   foodPreference: z.enum(FOOD_PREFERENCES).optional(),
   medicalNotes: z.string().trim().max(1000).optional(),
+  /** Current stay: when they are expected to leave (after the joining date). */
+  expectedCheckoutDate: isoDateSchema.optional(),
+  /** Current stay: agreed rent per month in paise. Applies to bills made from now on. */
+  monthlyRent: paiseSchema.optional(),
 });
 export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
 

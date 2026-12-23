@@ -227,15 +227,21 @@ staffRouter.get('/:membershipId', requirePermission('staff.read'), async (req, r
 
 /** Personal details and salary. */
 staffRouter.patch('/:membershipId/profile', requirePermission('staff.manage'), async (req, res) => {
-  const input = parse(updateStaffProfileSchema, req.body);
+  const { name, ...input } = parse(updateStaffProfileSchema, req.body);
   const m = getMembership(req);
   const membership = await findStaffMembership(m.organizationId, idParam(req.params.membershipId, 'Staff member'));
+  if (name) await User.updateOne({ _id: membership.userId }, { $set: { name } });
   await StaffProfile.updateOne(
     { membershipId: membership._id },
     { $set: { ...input, organizationId: m.organizationId, userId: membership.userId } },
     { upsert: true },
   );
-  await audit(req, { action: 'staff.profile.update', entityType: 'Membership', entityId: membership._id, meta: { fields: Object.keys(input) } });
+  await audit(req, {
+    action: 'staff.profile.update',
+    entityType: 'Membership',
+    entityId: membership._id,
+    meta: { fields: [...Object.keys(input), ...(name ? ['name'] : [])] },
+  });
   const [dto] = await staffDTOs(m.organizationId, [membership.toObject()]);
   res.json({ data: dto });
 });

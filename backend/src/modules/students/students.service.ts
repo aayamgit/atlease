@@ -156,7 +156,21 @@ export async function updateStudent(
     const hostel = await Hostel.findById(student.hostelId).select('category').lean();
     if (hostel && RESIDENT.includes(student.status)) assertGenderAllowed(hostel.category, input.gender);
   }
-  await Student.updateOne({ _id: student._id }, { $set: profileFields(input) });
+  const { expectedCheckoutDate, monthlyRent, ...profile } = input;
+  // Stay details (check-out date, agreed rent) belong to the current stay.
+  if (expectedCheckoutDate !== undefined || monthlyRent !== undefined) {
+    const stay = student.currentStayId ? await Stay.findById(student.currentStayId) : null;
+    if (!stay) throw conflict('This tenant has no current stay to change', 'NO_CURRENT_STAY');
+    if (expectedCheckoutDate !== undefined) {
+      if (expectedCheckoutDate <= stay.admissionDate) {
+        throw badRequest('Check-out date must be after the joining date', 'INVALID_DATE');
+      }
+      stay.expectedCheckoutDate = expectedCheckoutDate;
+    }
+    if (monthlyRent !== undefined) stay.monthlyRent = monthlyRent;
+    await stay.save();
+  }
+  await Student.updateOne({ _id: student._id }, { $set: profileFields(profile) });
   return getStudentDetail(m, studentId);
 }
 

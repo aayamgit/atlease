@@ -33,6 +33,7 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
 
 /** Navy band under the navbar: photo or initial, name, status, hostel, room and bed, call. */
 function ProfileBand({ student, canEdit }: { student: StudentDetailDTO; canEdit: boolean }) {
+  const base = useRoleBase();
   const theme = useTheme();
   const queryClient = useQueryClient();
   const [viewing, setViewing] = useState(false);
@@ -99,6 +100,15 @@ function ProfileBand({ student, canEdit }: { student: StudentDetailDTO; canEdit:
           <Text style={styles.bandLine} numberOfLines={1}>
             {place ? `Room ${place.room} · Bed ${place.bed}` : (student.bedLabel ?? 'No bed right now')}
           </Text>
+          {canEdit ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push(`${base}/edit-tenant/${student.id}`)}
+              style={({ pressed }) => [styles.editBtn, pressed && styles.pressed]}>
+              <SymbolView name={sym('pencil', 'edit')} size={14} tintColor={NAVY} />
+              <Text style={styles.editText}>Edit details</Text>
+            </Pressable>
+          ) : null}
         </View>
         <Pressable
           accessibilityRole="button"
@@ -210,6 +220,8 @@ export default function StudentDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  editBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 6, backgroundColor: '#FCD34D', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  editText: { fontSize: 12, fontWeight: '800', color: NAVY },
   flex: { flex: 1 },
   pressed: { opacity: 0.75 },
   band: { backgroundColor: NAVY, paddingBottom: 36, paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm },

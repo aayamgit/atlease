@@ -224,6 +224,7 @@ export default function StaffDetailScreen() {
         </Card>
       ) : null}
 
+      {canManage ? <Button title="Edit details" variant="secondary" onPress={() => router.push(`/owner/staff/edit/${staffId}`)} /> : null}
       {canManage ? <Button title="Remove staff member" variant="danger" onPress={remove} /> : null}
 
       <Modal visible={paying !== null} transparent animationType="fade" onRequestClose={() => setPaying(null)}>
