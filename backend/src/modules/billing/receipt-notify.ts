@@ -1,6 +1,7 @@
 /**
- * After a payment: the tenant gets "payment received" with the receipt PDF link, by SMS (when
- * its DLT template is set up) and app notification. Runs in the background; a failure is logged.
+ * After a payment: the tenant gets "payment received" with the receipt PDF link, on WhatsApp,
+ * by SMS (when its DLT template is set up) and app notification. Runs in the background; a
+ * failure is logged.
  */
 import { env } from '../../config/env';
 import { idOf } from '../../lib/ids';
@@ -11,16 +12,19 @@ import { Hostel } from '../../models/property';
 import { Student } from '../../models/residents';
 import { getSmsProvider } from '../auth/sms';
 import { sendPushToUsers } from '../notifications/push.service';
+import { sendWhatsAppTemplate, whatsappReady } from '../notifications/whatsapp';
 import { monthsLabel } from '../reminders/reminders.service';
 import { receiptPdfUrl } from './queries';
 
 const rupees = (paise: number) => (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 /** Sends the payment received message for one payment. Resolves when done; never throws. */
-export async function notifyPaymentReceived(paymentId: string): Promise<{ sms: 'sent' | 'failed' | 'skipped'; push: number }> {
+type Sent = 'sent' | 'failed' | 'skipped';
+
+export async function notifyPaymentReceived(paymentId: string): Promise<{ whatsapp: Sent; sms: Sent; push: number }> {
   try {
     const payment = await Payment.findById(paymentId).lean();
-    if (!payment || payment.status !== 'success' || !payment.receiptToken) return { sms: 'skipped', push: 0 };
+    if (!payment || payment.status !== 'success' || !payment.receiptToken) return { whatsapp: 'skipped', sms: 'skipped', push: 0 };
     const [student, hostel, bills, login] = await Promise.all([
       Student.findById(payment.studentId).select('name phone').lean(),
       Hostel.findById(payment.hostelId).select('name').lean(),
@@ -29,7 +33,7 @@ export async function notifyPaymentReceived(paymentId: string): Promise<{ sms: '
         .lean(),
       Membership.findOne({ studentId: payment.studentId, role: 'student', status: 'active' }).select('userId').lean(),
     ]);
-    if (!student) return { sms: 'skipped', push: 0 };
+    if (!student) return { whatsapp: 'skipped', sms: 'skipped', push: 0 };
 
     const link = receiptPdfUrl(payment.receiptToken);
     const months = bills.map((b) => (b.periodFrom ?? b.issueDate).slice(0, 7));
@@ -38,7 +42,22 @@ export async function notifyPaymentReceived(paymentId: string): Promise<{ sms: '
     const name = student.name.trim().split(/\s+/)[0] ?? student.name;
     const hostelName = hostel?.name ?? 'your hostel';
 
-    let sms: 'sent' | 'failed' | 'skipped' = 'skipped';
+    let whatsapp: Sent = 'skipped';
+    if (whatsappReady()) {
+      try {
+        await sendWhatsAppTemplate(student.phone, {
+          name: env.WHATSAPP_RECEIPT_TEMPLATE,
+          body: [name, hostelName, rupees(payment.amount), month, payment.receiptNumber],
+          button: payment.receiptToken,
+        });
+        whatsapp = 'sent';
+      } catch (err) {
+        logger.warn({ err, paymentId }, 'Receipt WhatsApp failed');
+        whatsapp = 'failed';
+      }
+    }
+
+    let sms: Sent = 'skipped';
     const provider = getSmsProvider();
     if (provider.canSendReceipts) {
       try {
@@ -58,10 +77,10 @@ export async function notifyPaymentReceived(paymentId: string): Promise<{ sms: '
       });
       push = result.sent;
     }
-    return { sms, push };
+    return { whatsapp, sms, push };
   } catch (err) {
     logger.error({ err, paymentId }, 'Payment received message failed');
-    return { sms: 'failed', push: 0 };
+    return { whatsapp: 'failed', sms: 'failed', push: 0 };
   }
 }
 

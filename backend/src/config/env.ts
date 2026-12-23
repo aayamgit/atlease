@@ -81,6 +81,8 @@ const schema = z
     WHATSAPP_FORM_TEMPLATE: z.string().default('admission_form_link'),
     /** Rent reminder: body {{1}} name, {{2}} hostel, {{3}} month, {{4}} amount; URL button {{1}} = pay link code. */
     WHATSAPP_REMINDER_TEMPLATE: z.string().default('payment_reminder'),
+    /** Payment received: body {{1}} name, {{2}} hostel, {{3}} amount, {{4}} month, {{5}} receipt no.; URL button {{1}} = receipt code. */
+    WHATSAPP_RECEIPT_TEMPLATE: z.string().default('paymnt_cofrm'),
     WHATSAPP_TEMPLATE_LANGUAGE: z.string().default('en'),
     /** 2 = transactional on most SMSGatewayHub accounts; some accounts use "OTP". */
     SMS_CHANNEL: z.string().default('2'),

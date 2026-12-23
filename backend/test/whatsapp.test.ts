@@ -1,5 +1,6 @@
-import { todayISO, type CreatedInviteDTO, type ReminderResultDTO, type RoomDTO } from '@atlease/shared';
+import { todayISO, type CreatedInviteDTO, type ReceiptDTO, type ReminderResultDTO, type RoomDTO } from '@atlease/shared';
 import { startOfMonth } from '../src/lib/dates';
+import { notifyPaymentReceived } from '../src/modules/billing/receipt-notify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../src/config/env';
 import { api, bearer, createOwner, nextPhone, setupHostel, studentInput } from './helpers';
@@ -87,5 +88,39 @@ describe('admission link on WhatsApp', () => {
     expect(calls[0]!.template.name).toBe('payment_reminder');
     expect(body.parameters.map((p: { text: string }) => p.text)).toEqual(['Om', 'Sunrise Boys Hostel', expect.stringMatching(/^[A-Z][a-z]+ \d{4}$/), '6,500']);
     expect(button.parameters[0].text).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  });
+
+  it('sends the payment confirmation with the receipt button', async () => {
+    const owner = await createOwner();
+    const { hostel, rooms } = await setupHostel(owner.token);
+    const student = (
+      await api()
+        .post(`/v1/hostels/${hostel.id}/admissions`)
+        .set(bearer(owner.token))
+        .send({ student: studentInput({ name: 'Gita Rani' }), bedId: (rooms as RoomDTO[])[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()), expectedCheckoutDate: '2099-12-31' })
+        .expect(201)
+    ).body.data;
+    const receipt = (await api().post(`/v1/students/${student.id}/payments`).set(bearer(owner.token)).send({ amount: 1_150_000, mode: 'upi' }).expect(201))
+      .body.data as ReceiptDTO;
+    expect((await notifyPaymentReceived(receipt.id)).whatsapp).toBe('skipped');
+
+    env.WHATSAPP_API_URL = 'https://crmapi.example.test/whatsapp/waba/v1/messages';
+    env.WHATSAPP_API_KEY = 'test-key';
+    const calls: Array<Record<string, any>> = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      calls.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ message: { queue_id: 'q-3', message_status: 'queued' } }), { status: 200 });
+    });
+    expect((await notifyPaymentReceived(receipt.id)).whatsapp).toBe('sent');
+    const [body, button] = calls[0]!.template.components;
+    expect(calls[0]!.template.name).toBe('paymnt_cofrm');
+    expect(body.parameters.map((p: { text: string }) => p.text)).toEqual([
+      'Gita',
+      'Sunrise Boys Hostel',
+      '11,500',
+      expect.stringMatching(/^[A-Z][a-z]+ \d{4}$/),
+      receipt.receiptNumber,
+    ]);
+    expect(button.parameters[0].text).toBe(receipt.pdfUrl!.split('/r/')[1]);
   });
 });
