@@ -1,7 +1,7 @@
 /**
  * A payment receipt as a PDF, for the tenant to download from the link in their message.
  * Navy header with the hostel, "Hostel fee receipt" with a PAID badge, receipt number and time,
- * tenant, room, bed and fee month, the bills paid, the total in rupees and in words, how it was
+ * tenant, room, bed, member ID and fee month (not the tenant's mobile), the bills paid, the total in rupees and in words, how it was
  * paid, and an atLease footer. Uses the bundled Inter font, which has the rupee sign.
  */
 import { formatPhone, PAYMENT_MODE_LABELS, type PaymentMode } from '@atlease/shared';
@@ -109,7 +109,7 @@ export async function receiptPdf(token: string): Promise<{ pdf: Buffer; filename
   if (!payment) throw new AppError(404, 'NOT_FOUND', 'Receipt not found');
 
   const [student, hostel, bills, collector] = await Promise.all([
-    Student.findById(payment.studentId).select('name phone memberCode currentBedId').lean(),
+    Student.findById(payment.studentId).select('name memberCode currentBedId').lean(),
     Hostel.findById(payment.hostelId).select('name address contactPhones contactPhone email').lean(),
     Invoice.find({ _id: { $in: payment.allocations.map((a) => a.invoiceId) } }).select('kind number periodFrom periodTo issueDate items').lean(),
     payment.collectedBy ? User.findById(payment.collectedBy).select('name').lean() : null,
@@ -192,9 +192,9 @@ export async function receiptPdf(token: string): Promise<{ pdf: Buffer; filename
   fact(col[1]!, y, 'Room no.', place?.room ?? '-', true, 100);
   fact(col[2]!, y, 'Bed', place?.bed || '-', true, R - col[2]!);
   y = 218;
-  fact(col[0]!, y, 'Mobile', student?.phone ? formatPhone(student.phone) : '-', false, 160);
-  fact(col[1]!, y, 'Member ID', student?.memberCode ?? '-', false, 100);
-  fact(col[2]!, y, 'Fee month', monthsFor(bills as Bill[], payment.unallocated > 0), false, R - col[2]!);
+  // The tenant's mobile number is left off the receipt on purpose: it is shared and downloaded.
+  fact(col[0]!, y, 'Member ID', student?.memberCode ?? '-', false, 160);
+  fact(col[1]!, y, 'Fee month', monthsFor(bills as Bill[], payment.unallocated > 0), false, R - col[1]!);
 
   // Bills paid.
   y = 256;
