@@ -111,7 +111,8 @@ export async function sendReminders(
       }
     }
 
-    const token = randomToken();
+    // 16 bytes = 22 characters: short enough for one DLT SMS variable (30 max), still unguessable.
+    const token = randomToken(16);
     await PaymentLink.create({
       organizationId: m.organizationId,
       hostelId: student.hostelId,
