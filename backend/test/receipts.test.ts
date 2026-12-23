@@ -31,6 +31,8 @@ describe('payment received: message and receipt PDF', () => {
     expect(pdf.headers['content-type']).toBe('application/pdf');
     expect(pdf.headers['content-disposition']).toMatch(/filename="Receipt-RCPT-[0-9-]+\.pdf"/);
     expect((pdf.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
+    // One page only.
+    expect((pdf.body as Buffer).toString('latin1').match(/\/Type \/Page\b/g)).toHaveLength(1);
     if (process.env.SAVE_RECEIPT_PDF) writeFileSync(process.env.SAVE_RECEIPT_PDF, pdf.body as Buffer);
     await api().get('/v1/public/receipts/short').expect(404);
     await api().get(`/v1/public/receipts/${'z'.repeat(16)}`).expect(404);
