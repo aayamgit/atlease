@@ -10,7 +10,7 @@ async function hostelWithTwoTenants() {
       await api()
         .post(`/v1/hostels/${hostel.id}/admissions`)
         .set(bearer(owner.token))
-        .send({ student: studentInput(), bedId, admissionDate: todayISO() })
+        .send({ expectedCheckoutDate: '2099-12-31', student: studentInput(), bedId, admissionDate: todayISO() })
         .expect(201)
     ).body.data as StudentDetailDTO;
   const a = await admit(rooms[0]!.beds[0]!.id);

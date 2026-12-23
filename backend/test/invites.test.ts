@@ -34,7 +34,7 @@ async function setup() {
   const res = await api()
     .post(`/v1/hostels/${hostel.id}/invites`)
     .set(bearer(owner.token))
-    .send({ name: 'Riya Sharma', phone, bedId: bed.id, admissionDate: '2026-12-10', extraAmount: 100_000 })
+    .send({ expectedCheckoutDate: '2099-12-31', name: 'Riya Sharma', phone, bedId: bed.id, admissionDate: '2026-12-10', extraAmount: 100_000 })
     .expect(201);
   const invite = res.body.data as CreatedInviteDTO;
   return { owner, hostel, bed, phone, invite, token: tokenOf(invite.link) };
@@ -118,7 +118,7 @@ describe('admission links', () => {
     const twice = await api()
       .post(`/v1/hostels/${hostel.id}/invites`)
       .set(bearer(owner.token))
-      .send({ name: 'Someone Else', phone: nextPhone(), bedId: bed.id, admissionDate: '2026-12-10' })
+      .send({ expectedCheckoutDate: '2099-12-31', name: 'Someone Else', phone: nextPhone(), bedId: bed.id, admissionDate: '2026-12-10' })
       .expect(409);
     expect(twice.body.error.code).toBe('BED_NOT_AVAILABLE');
 
@@ -132,7 +132,7 @@ describe('admission links', () => {
     const second = await api()
       .post(`/v1/hostels/${hostel.id}/invites`)
       .set(bearer(owner.token))
-      .send({ name: 'Late Comer', phone: nextPhone(), bedId: bed.id, admissionDate: '2026-12-10' })
+      .send({ expectedCheckoutDate: '2099-12-31', name: 'Late Comer', phone: nextPhone(), bedId: bed.id, admissionDate: '2026-12-10' })
       .expect(201);
     await AdmissionInvite.updateOne({ _id: second.body.data.id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     const page = await api().get(`/v1/public/invites/${tokenOf(second.body.data.link)}`).expect(200);

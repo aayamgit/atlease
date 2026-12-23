@@ -36,7 +36,7 @@ describe('super admin business pages', () => {
     const admitted = await api()
       .post(`/v1/hostels/${sun.hostel.id}/admissions`)
       .set(bearer(owner.token))
-      .send({ student: input, bedId: sun.rooms[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()) })
+      .send({ expectedCheckoutDate: '2099-12-31', student: input, bedId: sun.rooms[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()) })
       .expect(201);
     await api().post(`/v1/students/${admitted.body.data.id}/payments`).set(bearer(owner.token)).send({ amount: 300_000, mode: 'upi' }).expect(201);
 

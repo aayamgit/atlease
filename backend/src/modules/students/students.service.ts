@@ -91,6 +91,7 @@ export async function listStudents(
     page: number;
     limit: number;
     hostelId?: string | undefined;
+    floorId?: string | undefined;
     status?: StudentStatus | undefined;
     q?: string | undefined;
     sort?: 'name' | 'newest' | undefined;
@@ -104,6 +105,12 @@ export async function listStudents(
     filter.hostelId = { $in: m.hostelIds };
   }
   if (query.status) filter.status = query.status;
+  if (query.floorId) {
+    // The floor's rooms, then their beds: a tenant is on the floor their current bed is on.
+    const rooms = await Room.find({ organizationId: m.organizationId, floorId: query.floorId }).select('_id').lean();
+    const beds = await Bed.find({ organizationId: m.organizationId, roomId: { $in: rooms.map((r) => r._id) } }).select('_id').lean();
+    filter.currentBedId = { $in: beds.map((b) => b._id) };
+  }
   if (query.q) {
     const digits = query.q.replace(/\D/g, '');
     filter.$or = [
@@ -162,7 +169,8 @@ export async function admitStudent(
   m: MembershipContext,
   actorUserId: string,
   hostel: HostelDoc,
-  input: AdmitStudentInput,
+  /** The check-out date is required from the app; links made before that rule may not have one. */
+  input: Omit<AdmitStudentInput, 'expectedCheckoutDate'> & { expectedCheckoutDate?: string | undefined },
   /** Admission from an admission link: the bed held for that link may be taken. */
   options: { inviteId?: Types.ObjectId | undefined } = {},
 ): Promise<StudentDetailDTO> {

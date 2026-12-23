@@ -6,7 +6,7 @@ async function admit(token: string, hostelId: string, bedId: string) {
   const res = await api()
     .post(`/v1/hostels/${hostelId}/admissions`)
     .set(bearer(token))
-    .send({ student: studentInput(), bedId, admissionDate: todayISO() })
+    .send({ expectedCheckoutDate: '2099-12-31', student: studentInput(), bedId, admissionDate: todayISO() })
     .expect(201);
   return res.body.data as { id: string };
 }

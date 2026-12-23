@@ -77,6 +77,9 @@ export default function AdmitStudentScreen() {
   // Typed as DD/MM/YYYY; the API gets YYYY-MM-DD.
   const [joining, setJoining] = useState(isoToDmy(todayISO()));
   const admissionDate = dmyToIso(joining) ?? '';
+  // Required: when the tenant is expected to leave.
+  const [leaving, setLeaving] = useState('');
+  const expectedCheckoutDate = dmyToIso(leaving) ?? '';
   const [rent, setRent] = useState(params.rent ? String(paiseToRupees(Number(params.rent))) : '');
   const [caution, setCaution] = useState(params.caution ? String(paiseToRupees(Number(params.caution))) : '');
   const [extra, setExtra] = useState('');
@@ -99,11 +102,13 @@ export default function AdmitStudentScreen() {
     Object.fromEntries(issues.map((i) => [i.path.map(String).join('.'), i.message]));
 
   const sendLink = async () => {
+    if (!firstStepOk()) return;
     const parsed = createInviteSchema.safeParse({
       name,
       phone,
       bedId: params.bedId,
       admissionDate,
+      expectedCheckoutDate,
       monthlyRent: toPaise(rent),
       cautionMoney: toPaise(caution),
       extraAmount: toPaise(extra),
@@ -159,6 +164,7 @@ export default function AdmitStudentScreen() {
       student: studentProfileFrom(name, phone, details),
       bedId: params.bedId,
       admissionDate,
+      expectedCheckoutDate,
       monthlyRent: toPaise(rent),
       cautionMoney: toPaise(caution),
       billing: { billingCycle: 'monthly', admissionFee: extraPaise },
@@ -202,6 +208,8 @@ export default function AdmitStudentScreen() {
     if (name.trim().length < 2) found.name = 'Enter the tenant’s name';
     if (!normalizePhone(phone)) found.phone = 'Enter a valid 10-digit mobile number';
     if (!admissionDate) found.admissionDate = 'Enter the date as DD/MM/YYYY';
+    if (!expectedCheckoutDate) found.expectedCheckoutDate = 'Enter the check-out date as DD/MM/YYYY';
+    else if (admissionDate && expectedCheckoutDate <= admissionDate) found.expectedCheckoutDate = 'Check-out date must be after the joining date';
     if (!rentPaise) found.monthlyRent = 'Enter the rent';
     setErrors(found);
     if (Object.keys(found).length > 0) {
@@ -321,6 +329,16 @@ export default function AdmitStudentScreen() {
             maxLength={10}
             hint="A later date keeps the bed reserved until then."
             error={errors.admissionDate ?? (joining.length === 10 && !admissionDate ? 'Enter the date as DD/MM/YYYY' : undefined)}
+          />
+          <TextField
+            label="Estimated check-out date"
+            value={leaving}
+            onChangeText={(v) => setLeaving(formatDmyInput(v))}
+            placeholder="DD/MM/YYYY"
+            keyboardType="number-pad"
+            maxLength={10}
+            hint="Required. When the tenant is expected to leave; it can be changed later."
+            error={errors.expectedCheckoutDate ?? (leaving.length === 10 && !expectedCheckoutDate ? 'Enter the date as DD/MM/YYYY' : undefined)}
           />
           <Row gap={Spacing.md}>
             <TextField label="Rent / month" prefix="₹" value={rent} onChangeText={setRent} keyboardType="decimal-pad" error={errors.monthlyRent} containerStyle={styles.flex} />

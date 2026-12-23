@@ -10,7 +10,7 @@ describe('tenant isolation', () => {
     const student = await api()
       .post(`/v1/hostels/${hostel.id}/admissions`)
       .set(bearer(ownerA.token))
-      .send({ student: studentInput(), bedId: rooms[0]!.beds[0]!.id, admissionDate: todayISO() })
+      .send({ expectedCheckoutDate: '2099-12-31', student: studentInput(), bedId: rooms[0]!.beds[0]!.id, admissionDate: todayISO() })
       .expect(201);
 
     expect((await api().get('/v1/hostels').set(bearer(ownerB.token)).expect(200)).body.data).toEqual([]);
@@ -21,7 +21,7 @@ describe('tenant isolation', () => {
     await api()
       .post(`/v1/hostels/${hostel.id}/admissions`)
       .set(bearer(ownerB.token))
-      .send({ student: studentInput(), bedId: rooms[0]!.beds[1]!.id, admissionDate: todayISO() })
+      .send({ expectedCheckoutDate: '2099-12-31', student: studentInput(), bedId: rooms[0]!.beds[1]!.id, admissionDate: todayISO() })
       .expect(404);
 
     // Both businesses may use the same hostel code.

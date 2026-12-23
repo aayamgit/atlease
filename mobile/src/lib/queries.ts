@@ -40,7 +40,11 @@ export const useHostel = (hostelId: string) =>
   useQuery({ queryKey: queryKeys.hostel(hostelId), queryFn: () => api.get<HostelSummaryDTO>(`/v1/hostels/${hostelId}`) });
 
 export const useFloors = (hostelId: string) =>
-  useQuery({ queryKey: queryKeys.floors(hostelId), queryFn: () => api.get<FloorDTO[]>(`/v1/hostels/${hostelId}/floors`) });
+  useQuery({
+    queryKey: queryKeys.floors(hostelId),
+    queryFn: () => api.get<FloorDTO[]>(`/v1/hostels/${hostelId}/floors`),
+    enabled: Boolean(hostelId),
+  });
 
 export const useRooms = (hostelId: string) =>
   useQuery({
@@ -49,13 +53,20 @@ export const useRooms = (hostelId: string) =>
     enabled: Boolean(hostelId),
   });
 
-export const useStudents = (q: string, status: StudentStatus | 'all', sort: 'name' | 'newest' = 'name') =>
+export const useStudents = (
+  q: string,
+  status: StudentStatus | 'all',
+  sort: 'name' | 'newest' = 'name',
+  place: { hostelId?: string | null; floorId?: string | null } = {},
+) =>
   useQuery({
-    queryKey: [...queryKeys.students(q, status), sort],
+    queryKey: [...queryKeys.students(q, status), sort, place.hostelId ?? null, place.floorId ?? null],
     queryFn: () => {
       const params = new URLSearchParams({ limit: '50', sort });
       if (q) params.set('q', q);
       if (status !== 'all') params.set('status', status);
+      if (place.hostelId) params.set('hostelId', place.hostelId);
+      if (place.floorId) params.set('floorId', place.floorId);
       return api.page<PaginatedResponse<StudentListItemDTO>>(`/v1/students?${params.toString()}`);
     },
   });

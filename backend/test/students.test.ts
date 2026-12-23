@@ -22,7 +22,7 @@ describe('student lifecycle', () => {
       await api()
         .post(`/v1/hostels/${hostel.id}/admissions`)
         .set(bearer(owner.token))
-        .send({ student: input, bedId: firstBed.id, admissionDate: today })
+        .send({ expectedCheckoutDate: '2099-12-31', student: input, bedId: firstBed.id, admissionDate: today })
         .expect(201)
     ).body.data as StudentDetailDTO;
     expect(admitted).toMatchObject({ status: 'active', bedLabel: 'SUN-201-A', hostel: { code: 'SUN' } });
@@ -36,13 +36,13 @@ describe('student lifecycle', () => {
     const taken = await api()
       .post(`/v1/hostels/${hostel.id}/admissions`)
       .set(bearer(owner.token))
-      .send({ student: studentInput(), bedId: firstBed.id, admissionDate: today })
+      .send({ expectedCheckoutDate: '2099-12-31', student: studentInput(), bedId: firstBed.id, admissionDate: today })
       .expect(409);
     expect(taken.body.error.code).toBe('BED_NOT_AVAILABLE');
     const twice = await api()
       .post(`/v1/hostels/${hostel.id}/admissions`)
       .set(bearer(owner.token))
-      .send({ student: input, bedId: secondBed.id, admissionDate: today })
+      .send({ expectedCheckoutDate: '2099-12-31', student: input, bedId: secondBed.id, admissionDate: today })
       .expect(409);
     expect(twice.body.error.code).toBe('STUDENT_ALREADY_ADMITTED');
     const block = await api()
@@ -104,7 +104,7 @@ describe('student lifecycle', () => {
       await api()
         .post(`/v1/hostels/${hostel.id}/admissions`)
         .set(bearer(owner.token))
-        .send({ student: input, bedId: firstBed.id, admissionDate: today })
+        .send({ expectedCheckoutDate: '2099-12-31', student: input, bedId: firstBed.id, admissionDate: today })
         .expect(201)
     ).body.data as StudentDetailDTO;
     expect(back.id).toBe(admitted.id);
@@ -117,7 +117,7 @@ describe('student lifecycle', () => {
     const res = await api()
       .post(`/v1/hostels/${hostel.id}/admissions`)
       .set(bearer(owner.token))
-      .send({ student: studentInput(), bedId: list[2]!.beds[0]!.id, admissionDate: addDaysISO(todayISO(), 10) })
+      .send({ expectedCheckoutDate: '2099-12-31', student: studentInput(), bedId: list[2]!.beds[0]!.id, admissionDate: addDaysISO(todayISO(), 10) })
       .expect(201);
     expect(res.body.data).toMatchObject({ status: 'reserved', currentStay: { status: 'reserved' } });
 
@@ -139,7 +139,7 @@ describe('student lifecycle', () => {
     const res = await api()
       .post(`/v1/hostels/${hostel.id}/admissions`)
       .set(bearer(owner.token))
-      .send({ student: studentInput({ name: 'Priya Singh', gender: 'female' }), bedId: list[0]!.beds[0]!.id, admissionDate: todayISO() })
+      .send({ expectedCheckoutDate: '2099-12-31', student: studentInput({ name: 'Priya Singh', gender: 'female' }), bedId: list[0]!.beds[0]!.id, admissionDate: todayISO() })
       .expect(400);
     expect(res.body.error.code).toBe('GENDER_MISMATCH');
   });
@@ -154,6 +154,7 @@ describe('student lifecycle', () => {
         student: studentInput({ idProof: { type: 'aadhaar', number: '1234 5678 9012' } }),
         bedId: list[0]!.beds[1]!.id,
         admissionDate: todayISO(),
+        expectedCheckoutDate: '2099-12-31',
       })
       .expect(201);
     expect(res.body.data.idProof).toEqual({ type: 'aadhaar', last4: '9012' });
@@ -172,7 +173,7 @@ describe('student lifecycle', () => {
       await api()
         .post(`/v1/hostels/${hostel.id}/admissions`)
         .set(bearer(owner.token))
-        .send({ student: studentInput({ name }), bedId: list[i]!.beds[0]!.id, admissionDate: todayISO() })
+        .send({ expectedCheckoutDate: '2099-12-31', student: studentInput({ name }), bedId: list[i]!.beds[0]!.id, admissionDate: todayISO() })
         .expect(201);
     }
     const all = await api().get('/v1/students?status=active').set(bearer(owner.token)).expect(200);

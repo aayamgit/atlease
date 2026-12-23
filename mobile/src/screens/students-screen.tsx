@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppHeader, HEADER_NAVY } from '@/components/app-header';
 import { BedPicker } from '@/components/bed-picker';
@@ -13,7 +13,7 @@ import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { toneColors, useTheme } from '@/hooks/use-theme';
 import { dayLabel } from '@/lib/finance';
 import { hostelPhotoSource } from '@/lib/photos';
-import { useStudents } from '@/lib/queries';
+import { useFloors, useHostels, useStudents } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
 import { call, roomAndBed, sym } from './tenant/parts';
 
@@ -39,25 +39,32 @@ export const STUDENT_STATUS_LABEL: Record<StudentStatus, string> = {
   blacklisted: 'Blacklisted',
 };
 
-/** One tenant: photo or initial, name, status, call; room and bed; joining and check-out dates. */
+/** One tenant in a compact row: photo or initial, name and status, room and bed with dates, call. */
 function TenantCard({ s, onPress }: { s: StudentListItemDTO; onPress: () => void }) {
   const theme = useTheme();
   const tone = toneColors(theme, STUDENT_STATUS_TONE[s.status]);
   const place = roomAndBed(s.bedLabel);
+  const where = place ? `Room ${place.room} · Bed ${place.bed}` : (s.bedLabel ?? 'No bed');
+  const dates = [
+    s.admissionDate ? `Joined ${dayLabel(s.admissionDate)}` : null,
+    s.expectedCheckoutDate ? `Out ${dayLabel(s.expectedCheckoutDate)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.card, { backgroundColor: theme.surface }, pressed && styles.pressed]}>
-      <View style={styles.cardTop}>
-        <View style={styles.avatar}>
-          {s.photoPath ? (
-            <Image source={hostelPhotoSource(s.photoPath)} style={styles.avatarImage} contentFit="cover" />
-          ) : (
-            <Text style={styles.avatarText}>{s.name.trim().charAt(0).toUpperCase() || 'T'}</Text>
-          )}
-        </View>
-        <View style={styles.nameWrap}>
+      <View style={styles.avatar}>
+        {s.photoPath ? (
+          <Image source={hostelPhotoSource(s.photoPath)} style={styles.avatarImage} contentFit="cover" />
+        ) : (
+          <Text style={styles.avatarText}>{s.name.trim().charAt(0).toUpperCase() || 'T'}</Text>
+        )}
+      </View>
+      <View style={styles.cardBody}>
+        <View style={styles.nameRow}>
           <Text style={styles.name} numberOfLines={1}>
             {s.name}
           </Text>
@@ -65,38 +72,37 @@ function TenantCard({ s, onPress }: { s: StudentListItemDTO; onPress: () => void
             <Text style={[styles.statusText, { color: tone.fg }]}>{STUDENT_STATUS_LABEL[s.status]}</Text>
           </View>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Call ${s.name}`}
-          hitSlop={6}
-          onPress={() => call(s.phone)}
-          style={({ pressed }) => [styles.callBtn, { backgroundColor: theme.primarySoft }, pressed && styles.pressed]}>
-          <SymbolView name={sym('phone', 'call')} size={20} tintColor={HEADER_NAVY} />
-        </Pressable>
-        <SymbolView name={sym('chevron.right', 'chevron_right')} size={22} tintColor={HEADER_NAVY} />
-      </View>
-
-      <View style={styles.bedRow}>
-        <SymbolView name={sym('bed.double', 'bed')} size={30} tintColor={HEADER_NAVY} />
-        <Text style={styles.bedText} numberOfLines={1}>
-          {place ? `Room ${place.room} · Bed ${place.bed}` : (s.bedLabel ?? 'No bed')}
+        <Text style={styles.where} numberOfLines={1}>
+          {where}
         </Text>
+        {dates ? (
+          <Text style={[styles.dates, { color: theme.textSecondary }]} numberOfLines={1}>
+            {dates}
+          </Text>
+        ) : null}
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Call ${s.name}`}
+        hitSlop={8}
+        onPress={() => call(s.phone)}
+        style={({ pressed }) => [styles.callBtn, { backgroundColor: theme.primarySoft }, pressed && styles.pressed]}>
+        <SymbolView name={sym('phone', 'call')} size={18} tintColor={HEADER_NAVY} />
+      </Pressable>
+    </Pressable>
+  );
+}
 
-      <View style={[styles.dates, { borderTopColor: theme.border }]}>
-        <View style={styles.date}>
-          <AppText variant="caption" color="textSecondary">
-            Date of joining
-          </AppText>
-          <Text style={styles.dateValue}>{s.admissionDate ? dayLabel(s.admissionDate) : 'Not set'}</Text>
-        </View>
-        <View style={[styles.date, styles.dateRight, { borderLeftColor: theme.border }]}>
-          <AppText variant="caption" color="textSecondary">
-            Estimated check-out date
-          </AppText>
-          <Text style={styles.dateValue}>{s.expectedCheckoutDate ? dayLabel(s.expectedCheckoutDate) : 'Not set'}</Text>
-        </View>
-      </View>
+/** A small filter chip for hostels and floors. */
+function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={[styles.chip, { borderColor: active ? HEADER_NAVY : theme.border, backgroundColor: active ? HEADER_NAVY : theme.surface }]}>
+      <Text style={[styles.chipText, { color: active ? '#FFFFFF' : HEADER_NAVY }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -113,6 +119,17 @@ export default function StudentsScreen() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('active');
   const [sort, setSort] = useState<Sort>('name');
+  /** null: every hostel / every floor. */
+  const [chosenHostel, setChosenHostel] = useState<string | null>(null);
+  const [floorId, setFloorId] = useState<string | null>(null);
+  const hostels = useHostels().data ?? [];
+  // Floors only make sense inside one hostel: the only one, or the one picked.
+  const hostelId = hostels.length === 1 ? (hostels[0]?.id ?? null) : chosenHostel;
+  const floors = [...(useFloors(hostelId ?? '').data ?? [])].sort((a, b) => a.level - b.level);
+  const pickHostel = (id: string | null) => {
+    setChosenHostel(id);
+    setFloorId(null);
+  };
 
   // Wait for a pause in typing before searching.
   useEffect(() => {
@@ -120,7 +137,7 @@ export default function StudentsScreen() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { data, isLoading, error, refetch, isRefetching } = useStudents(query, filter, sort);
+  const { data, isLoading, error, refetch, isRefetching } = useStudents(query, filter, sort, { hostelId, floorId });
   const total = data?.meta.total ?? 0;
 
   return (
@@ -157,6 +174,27 @@ export default function StudentsScreen() {
           );
         })}
       </View>
+
+      {hostels.length > 1 || floors.length > 1 ? (
+        <View style={styles.filters}>
+          {hostels.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+              <Chip label="All hostels" active={chosenHostel === null} onPress={() => pickHostel(null)} />
+              {hostels.map((h) => (
+                <Chip key={h.id} label={h.name} active={chosenHostel === h.id} onPress={() => pickHostel(h.id)} />
+              ))}
+            </ScrollView>
+          ) : null}
+          {floors.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+              <Chip label="All floors" active={floorId === null} onPress={() => setFloorId(null)} />
+              {floors.map((f) => (
+                <Chip key={f.id} label={f.block ? `${f.block} · ${f.name}` : f.name} active={floorId === f.id} onPress={() => setFloorId(f.id)} />
+              ))}
+            </ScrollView>
+          ) : null}
+        </View>
+      ) : null}
 
       <FlatList
         data={data?.data ?? []}
@@ -214,17 +252,17 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pressed: { opacity: 0.75 },
   searchBand: {
-    backgroundColor: HEADER_NAVY,
     paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.lg + 4,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.sm,
   },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
     backgroundColor: '#FFFFFF',
+    borderColor: HEADER_NAVY,
+    borderWidth: 1.5,
     borderRadius: 999,
     paddingHorizontal: Spacing.lg,
     height: 52,
@@ -235,43 +273,48 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 16, color: '#16194A', paddingVertical: 0 },
   tabs: {
     flexDirection: 'row',
+    // Same gap between every label, whatever its length.
+    justifyContent: 'space-evenly',
     borderBottomWidth: 1,
     marginHorizontal: Spacing.md,
     marginTop: Spacing.md,
   },
-  tab: { flex: 1, alignItems: 'center', gap: Spacing.sm, paddingTop: Spacing.sm },
+  tab: { alignItems: 'center', gap: Spacing.sm, paddingTop: Spacing.sm, paddingHorizontal: 6 },
   tabText: { fontSize: 15, fontWeight: '600' },
   tabTextActive: { fontWeight: '800' },
   tabLine: { height: 4, alignSelf: 'stretch', borderRadius: 2, marginBottom: -1 },
-  list: { padding: Spacing.md, gap: Spacing.md, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
+  list: { padding: Spacing.md, gap: Spacing.sm, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   sortBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   sortText: { fontSize: 15, fontWeight: '700', color: HEADER_NAVY },
   card: {
-    borderRadius: 18,
-    padding: Spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.md,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: Spacing.md,
     shadowColor: HEADER_NAVY,
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  cardTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: YELLOW, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: YELLOW, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%' },
-  avatarText: { fontSize: 20, fontWeight: '800', color: HEADER_NAVY },
-  nameWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  name: { flexShrink: 1, fontSize: 19, fontWeight: '800', color: HEADER_NAVY },
-  status: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2 },
-  statusText: { fontSize: 12, fontWeight: '700' },
-  callBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  bedRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  bedText: { flex: 1, fontSize: 22, fontWeight: '800', color: HEADER_NAVY },
-  dates: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.md },
-  date: { flex: 1, gap: 2 },
-  dateRight: { borderLeftWidth: 1, paddingLeft: Spacing.md },
-  dateValue: { fontSize: 16, fontWeight: '800', color: HEADER_NAVY },
+  avatarText: { fontSize: 17, fontWeight: '800', color: HEADER_NAVY },
+  cardBody: { flex: 1, gap: 2 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  name: { flexShrink: 1, fontSize: 16, fontWeight: '800', color: HEADER_NAVY },
+  status: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
+  statusText: { fontSize: 11, fontWeight: '700' },
+  where: { fontSize: 14, fontWeight: '700', color: HEADER_NAVY },
+  dates: { fontSize: 12 },
+  callBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  filters: { gap: Spacing.sm, paddingTop: Spacing.sm },
+  chipRow: { gap: Spacing.sm, paddingHorizontal: Spacing.md },
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
+  chipText: { fontSize: 13, fontWeight: '700' },
   addBar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: Spacing.lg, paddingTop: 12 },
   addBtn: { backgroundColor: HEADER_NAVY, borderRadius: 14, alignItems: 'center', paddingVertical: 15, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   addText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },

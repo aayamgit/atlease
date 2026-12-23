@@ -150,7 +150,8 @@ export const admitStudentSchema = z
     student: studentProfileSchema,
     bedId: objectIdSchema,
     admissionDate: isoDateSchema,
-    expectedCheckoutDate: isoDateSchema.optional(),
+    /** Required: when the tenant is expected to leave. */
+    expectedCheckoutDate: isoDateSchema,
     /** Agreed rent per month in paise. Defaults to the bed's or room's rent. */
     monthlyRent: paiseSchema.optional(),
     /** Defaults to the room's caution money. */
@@ -158,8 +159,8 @@ export const admitStudentSchema = z
     notes: z.string().trim().max(500).optional(),
     billing: billingSetupSchema.prefault({}),
   })
-  .refine((v) => !v.expectedCheckoutDate || v.expectedCheckoutDate > v.admissionDate, {
-    message: 'Checkout date must be after the admission date',
+  .refine((v) => v.expectedCheckoutDate > v.admissionDate, {
+    message: 'Check-out date must be after the joining date',
     path: ['expectedCheckoutDate'],
   });
 export type AdmitStudentInput = z.infer<typeof admitStudentSchema>;
@@ -180,6 +181,8 @@ export type CheckoutStudentInput = z.infer<typeof checkoutStudentSchema>;
 
 export const studentListQuerySchema = paginationSchema.extend({
   hostelId: objectIdSchema.optional(),
+  /** Only tenants whose current bed is on this floor. */
+  floorId: objectIdSchema.optional(),
   status: z.enum(STUDENT_STATUSES).optional(),
   q: z.string().trim().max(80).optional(),
   /** name: A to Z (default); newest: last added first. */

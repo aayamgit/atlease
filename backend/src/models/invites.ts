@@ -17,6 +17,8 @@ const admissionInviteSchema = new Schema(
     phone: { type: String, required: true },
     /** "YYYY-MM-DD" */
     admissionDate: { type: String, required: true },
+    /** "YYYY-MM-DD", when the tenant is expected to leave (older links may lack it). */
+    expectedCheckoutDate: { type: String },
     monthlyRent: { type: Number, min: 0 },
     cautionMoney: { type: Number, min: 0 },
     /** One-time extra amount (admission fee), added to the first bill. */

@@ -7,18 +7,25 @@ import { studentProfileSchema } from './people';
  * The owner keeps a bed for a new tenant and sends them a link; the tenant fills in their own
  * admission form on the website after proving their number with an OTP.
  */
-export const createInviteSchema = z.object({
-  name: nameSchema,
-  phone: phoneSchema,
-  bedId: objectIdSchema,
-  admissionDate: isoDateSchema,
-  /** Agreed rent per month in paise. Defaults to the bed's or room's rent. */
-  monthlyRent: paiseSchema.optional(),
-  /** Defaults to the room's caution money. */
-  cautionMoney: paiseSchema.optional(),
-  /** One-time extra amount (admission fee etc.), added to the first bill. */
-  extraAmount: paiseSchema.optional(),
-});
+export const createInviteSchema = z
+  .object({
+    name: nameSchema,
+    phone: phoneSchema,
+    bedId: objectIdSchema,
+    admissionDate: isoDateSchema,
+    /** Required: when the tenant is expected to leave. */
+    expectedCheckoutDate: isoDateSchema,
+    /** Agreed rent per month in paise. Defaults to the bed's or room's rent. */
+    monthlyRent: paiseSchema.optional(),
+    /** Defaults to the room's caution money. */
+    cautionMoney: paiseSchema.optional(),
+    /** One-time extra amount (admission fee etc.), added to the first bill. */
+    extraAmount: paiseSchema.optional(),
+  })
+  .refine((v) => v.expectedCheckoutDate > v.admissionDate, {
+    message: 'Check-out date must be after the joining date',
+    path: ['expectedCheckoutDate'],
+  });
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 
 export const documentKindQuerySchema = z.object({

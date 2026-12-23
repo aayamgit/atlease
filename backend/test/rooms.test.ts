@@ -30,7 +30,7 @@ describe('deleting rooms', () => {
     await api()
       .post(`/v1/hostels/${hostel.id}/admissions`)
       .set(bearer(owner.token))
-      .send({ student: studentInput(), bedId: room.beds[0]!.id, admissionDate: todayISO() })
+      .send({ expectedCheckoutDate: '2099-12-31', student: studentInput(), bedId: room.beds[0]!.id, admissionDate: todayISO() })
       .expect(201);
 
     const busy = await api().delete(`/v1/hostels/${hostel.id}/rooms/${room.id}`).set(bearer(owner.token)).expect(409);

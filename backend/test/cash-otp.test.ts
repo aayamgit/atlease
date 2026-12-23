@@ -20,7 +20,7 @@ describe('cash confirmed by OTP', () => {
       await api()
         .post(`/v1/hostels/${hostel.id}/admissions`)
         .set(bearer(owner.token))
-        .send({ student: studentInput(), bedId: rooms[0]!.beds[0]!.id, admissionDate: todayISO() })
+        .send({ expectedCheckoutDate: '2099-12-31', student: studentInput(), bedId: rooms[0]!.beds[0]!.id, admissionDate: todayISO() })
         .expect(201)
     ).body.data as { id: string };
 

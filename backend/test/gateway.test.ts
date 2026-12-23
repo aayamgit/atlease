@@ -112,7 +112,7 @@ describe('Cashfree online payments', () => {
       .post(`/v1/hostels/${hostel.id}/admissions`)
       .set(bearer(owner.token))
       // Joining on the 1st gives a full month's rent: 5,000 caution + 6,500 rent.
-      .send({ student: input, bedId: rooms[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()) })
+      .send({ expectedCheckoutDate: '2099-12-31', student: input, bedId: rooms[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()) })
       .expect(201);
     const studentToken = (await login(input.phone as string)).accessToken;
 
@@ -229,7 +229,7 @@ describe('Cashfree online payments', () => {
       const res = await api()
         .post(`/v1/hostels/${h.hostel.id}/admissions`)
         .set(bearer(owner.token))
-        .send({ student: input, bedId: h.rooms[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()) })
+        .send({ expectedCheckoutDate: '2099-12-31', student: input, bedId: h.rooms[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()) })
         .expect(201);
       return { id: res.body.data.id as string, token: (await login(input.phone as string)).accessToken };
     };
