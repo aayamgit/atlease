@@ -14,6 +14,7 @@ import { useDashboard, useHostels } from '@/lib/queries';
 import { useRoleBase } from '@/lib/roles';
 import { useAuth } from '@/providers/auth-provider';
 import { bedShort } from './tenant/parts';
+import { useNotifications } from '@/lib/complaints';
 
 /** Home keeps the brand's light look in both themes. */
 const C = {
@@ -81,6 +82,7 @@ export default function DashboardScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const hostels = useHostels();
+  const unread = useNotifications().data?.unread ?? 0;
   const firstHostelId = hostels.data?.[0]?.id ?? null;
   const hostelId = choice === 'all' ? null : (choice ?? (hostels.data && hostels.data.length > 1 ? firstHostelId : null));
   const dashboard = useDashboard(hostelId);
@@ -118,7 +120,7 @@ export default function DashboardScreen() {
     { key: 'payments', label: 'Payments', icon: icon('creditcard', 'credit_card'), tint: TINT.peach, permission: 'payment.read', run: `${base}/collections` },
     { key: 'staff', label: 'Staff', icon: icon('person.3', 'groups'), tint: TINT.purple, permission: 'staff.read', run: base === '/owner' ? '/owner/staff' : null },
     { key: 'expense', label: 'Expenses', icon: icon('doc.text', 'receipt_long'), tint: TINT.peach, permission: 'expense.manage', run: base === '/owner' ? '/owner/expenses' : null },
-    { key: 'complaints', label: 'Complaints', icon: icon('exclamationmark.bubble', 'feedback'), tint: TINT.blue, permission: 'complaint.manage', run: base === '/staff' ? '/staff/complaints' : null },
+    { key: 'complaints', label: 'Complaints', icon: icon('exclamationmark.bubble', 'feedback'), tint: TINT.blue, permission: 'complaint.manage', run: `${base}/complaints` },
     // Only when at least one hostel serves food.
     ...((hostels.data ?? []).some((h) => h.messEnabled)
       ? [{ key: 'mess', label: 'Mess management', icon: icon('fork.knife', 'restaurant'), tint: TINT.purple, permission: 'mess.manage' as const, run: `${base}/mess` }]
@@ -180,8 +182,13 @@ export default function DashboardScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Notifications"
                 hitSlop={10}
-                onPress={() => Alert.alert('Notifications', 'Alerts for payments, admissions and complaints will show here soon.')}>
+                onPress={() => router.push(`${base}/notifications`)}>
                 <SymbolView name={icon('bell', 'notifications')} size={28} tintColor={C.white} />
+                {unread > 0 ? (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text>
+                  </View>
+                ) : null}
               </Pressable>
             </View>
 
@@ -446,6 +453,8 @@ function PickRow({ label, hint, active, onPress }: { label: string; hint?: strin
 }
 
 const styles = StyleSheet.create({
+  badge: { position: 'absolute', top: -4, right: -6, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   root: { flex: 1, backgroundColor: C.page },
   scroll: { flexGrow: 1 },
   flex: { flex: 1 },

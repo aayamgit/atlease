@@ -1,30 +1,19 @@
-import { NativeTabs } from 'expo-router/native-tabs';
-import { RoleTabs } from '@/components/role-navigation';
+import { Stack } from 'expo-router';
+import { AppHeader } from '@/components/app-header';
 
-/** Student app: Home, Payments, Hostel Calls, Services, Profile. */
-export default function StudentTabs() {
+/** Student area: the tabs, with detail screens (complaints, notifications) pushed on top. */
+export default function StudentLayout() {
   return (
-    <RoleTabs>
-      <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="house.fill" md="home" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="payments">
-        <NativeTabs.Trigger.Label>Payments</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="creditcard.fill" md="payments" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="calls">
-        <NativeTabs.Trigger.Label>Hostel Calls</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="bell.fill" md="notifications" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="services">
-        <NativeTabs.Trigger.Label>Services</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="wrench.and.screwdriver.fill" md="build" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="profile">
-        <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="person.crop.circle.fill" md="person" />
-      </NativeTabs.Trigger>
-    </RoleTabs>
+    <Stack
+      screenOptions={{
+        header: ({ options, back }) => (
+          <AppHeader title={typeof options.title === 'string' ? options.title : undefined} back={Boolean(back)} />
+        ),
+      }}>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+      <Stack.Screen name="new-complaint" options={{ title: 'Raise a complaint' }} />
+      <Stack.Screen name="complaint/[complaintId]" options={{ title: 'Complaint' }} />
+    </Stack>
   );
 }
