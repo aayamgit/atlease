@@ -20,7 +20,7 @@ import { dayLabel, monthLabel, useDeposits, useMonthlyCollection } from '@/lib/f
 import { useHostels } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
 import { bedShort, sym } from '../tenant/parts';
-import { ReminderSheet } from './reminder-sheet';
+import { reminderWhen, ReminderSheet, type ReminderTarget } from './reminder-sheet';
 
 const YELLOW = '#FCD34D';
 const GREEN = '#15803D';
@@ -74,6 +74,8 @@ function TenantRow({
   amount,
   amountColor,
   badge,
+  note,
+  action,
   onPress,
 }: {
   student: CollectionTenantDTO;
@@ -81,6 +83,10 @@ function TenantRow({
   amount: number;
   amountColor: string;
   badge?: ReactNode;
+  /** A small third line, e.g. when the last reminder went. */
+  note?: string | null;
+  /** A small button on the right, e.g. remind this tenant. */
+  action?: ReactNode;
   onPress: () => void;
 }) {
   const theme = useTheme();
@@ -102,8 +108,14 @@ function TenantRow({
         <Text style={[styles.rowDetail, { color: theme.textSecondary }]} numberOfLines={1}>
           {detail}
         </Text>
+        {note ? (
+          <Text style={[styles.rowNote, { color: theme.textSecondary }]} numberOfLines={1}>
+            {note}
+          </Text>
+        ) : null}
       </View>
       <Text style={[styles.rowAmount, { color: amountColor }]}>{formatINR(amount)}</Text>
+      {action}
     </Pressable>
   );
 }
@@ -123,7 +135,7 @@ function MonthlyCollection({ hostelId }: { hostelId: string | null }) {
   const current = todayISO().slice(0, 7);
   const [month, setMonth] = useState(current);
   const [tab, setTab] = useState<'paid' | 'due'>('due');
-  const [reminding, setReminding] = useState(false);
+  const [reminding, setReminding] = useState<ReminderTarget | null>(null);
   const canRemind = useCan('payment.collect');
   const { data, isLoading, error, refetch } = useMonthlyCollection(month, hostelId);
   const openTenant = (id: string) => router.push(`${base}/student/${id}`);
@@ -181,22 +193,21 @@ function MonthlyCollection({ hostelId }: { hostelId: string | null }) {
               <Text style={styles.heroSub}>Includes {formatINR(data.pendingEarlier)} left from earlier months</Text>
             ) : null}
             {canRemind && month === current && data.due.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setReminding(true)}
-                style={({ pressed }) => [styles.remindBtn, pressed && styles.pressed]}>
-                <SymbolView name={sym('bell.badge.fill', 'notifications_active')} size={18} tintColor={HEADER_NAVY} />
-                <Text style={styles.remindText}>Send payment reminder</Text>
-              </Pressable>
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setReminding({ kind: 'all', count: data.due.length, amount: data.pending })}
+                  style={({ pressed }) => [styles.remindBtn, pressed && styles.pressed]}>
+                  <SymbolView name={sym('bell.badge.fill', 'notifications_active')} size={18} tintColor={HEADER_NAVY} />
+                  <Text style={styles.remindText}>Send payment reminder to all</Text>
+                </Pressable>
+                <Text style={styles.lastSent}>
+                  {data.lastReminder ? `Last reminder sent ${reminderWhen(data.lastReminder)}` : 'No reminder sent yet'}
+                </Text>
+              </>
             ) : null}
           </View>
-          <ReminderSheet
-            visible={reminding}
-            onClose={() => setReminding(false)}
-            hostelId={hostelId}
-            dueCount={data.due.length}
-            dueAmount={data.pending}
-          />
+          <ReminderSheet target={reminding} onClose={() => setReminding(null)} hostelId={hostelId} />
 
           <Tabs
             options={[
@@ -219,6 +230,21 @@ function MonthlyCollection({ hostelId }: { hostelId: string | null }) {
                     detail={dueDetail(d)}
                     amount={d.due}
                     amountColor={RED}
+                    note={d.lastReminder ? `Reminded ${reminderWhen(d.lastReminder)}` : null}
+                    action={
+                      canRemind && month === current ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Send ${d.student.name} a payment reminder`}
+                          hitSlop={8}
+                          onPress={() =>
+                            setReminding({ kind: 'one', studentId: d.student.id, name: d.student.name, amount: d.due, lastReminder: d.lastReminder })
+                          }
+                          style={({ pressed }) => [styles.bellBtn, pressed && styles.pressed]}>
+                          <SymbolView name={sym('bell.fill', 'notifications')} size={16} tintColor={HEADER_NAVY} />
+                        </Pressable>
+                      ) : undefined
+                    }
                     onPress={() => openTenant(d.student.id)}
                   />
                 ))}
@@ -395,6 +421,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   remindText: { fontSize: 15, fontWeight: '800', color: HEADER_NAVY },
+  lastSent: { color: 'rgba(255,255,255,0.7)', fontSize: 12, textAlign: 'center', marginTop: 6 },
+  bellBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center' },
+  rowNote: { fontSize: 11 },
   depositSplit: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.sm },
   counters: { flexDirection: 'row', gap: 6 },
   counter: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },

@@ -32,9 +32,19 @@ describe('rent reminders with a payment link', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]!.reminder).toMatchObject({ name: 'Owing', amount: '6,500' });
     await api().post('/v1/collections/reminders').set(bearer(owner.token)).send({ channels: [] }).expect(400);
+    // The due list says when each tenant was last reminded, and the card shows the latest.
+    const reminded = (await api().get('/v1/collections/monthly').set(bearer(owner.token)).expect(200)).body.data as MonthlyCollectionDTO;
+    expect(reminded.due[0]!.lastReminder).toMatchObject({ auto: false });
+    expect(reminded.lastReminder).toEqual(reminded.due[0]!.lastReminder);
+    // One tenant on their own.
+    const one = (
+      await api().post('/v1/collections/reminders').set(bearer(owner.token)).send({ channels: ['sms'], studentIds: [reminded.due[0]!.student.id] }).expect(200)
+    ).body.data as ReminderResultDTO;
+    expect(one.tenants).toBe(1);
+    expect(sent).toHaveLength(2);
 
     // The link opens Om's payment page with everything he owes (deposit too): cash or online.
-    const token = sent[0]!.reminder.link.split('/pay/')[1]!;
+    const token = sent[1]!.reminder.link.split('/pay/')[1]!;
     const page = (await api().get(`/v1/public/pay/${token}`).expect(200)).body.data as InvitePaymentDTO;
     expect(page).toMatchObject({ studentName: 'Owing Om', outstanding: 1_150_000 });
     const ownerId = page.collectors[0]!.id;

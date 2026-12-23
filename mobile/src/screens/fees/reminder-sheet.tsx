@@ -1,4 +1,4 @@
-import { formatINR, type ReminderChannel, type ReminderResultDTO } from '@atlease/shared';
+import { formatINR, type LastReminderDTO, type ReminderChannel, type ReminderResultDTO } from '@atlease/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
@@ -19,9 +19,20 @@ const OPTIONS: Option[] = [
   { value: 'whatsapp', title: 'WhatsApp', hint: 'Coming soon', icon: sym('phone.bubble.fill', 'chat'), soon: true },
 ];
 
+/** "23 Dec, 10:15 am" in India time. */
+export function reminderWhen(r: LastReminderDTO): string {
+  const at = new Date(r.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+  return `${at}${r.auto ? ' · auto' : ''}`;
+}
+
+/** Everyone who owes money, or one tenant. */
+export type ReminderTarget =
+  | { kind: 'all'; count: number; amount: number }
+  | { kind: 'one'; studentId: string; name: string; amount: number; lastReminder: LastReminderDTO | null };
+
 /** How the reminder went, in plain words. */
 function summary(r: ReminderResultDTO, channels: ReminderChannel[]): string {
-  const lines = [`Reminder sent to ${r.tenants} tenant${r.tenants === 1 ? '' : 's'}, each with their own payment link.`];
+  const lines = [`Reminder sent to ${r.tenants} tenant${r.tenants === 1 ? '' : 's'} with a payment link.`];
   if (channels.includes('sms')) {
     lines.push(
       r.smsReady
@@ -40,17 +51,14 @@ function summary(r: ReminderResultDTO, channels: ReminderChannel[]): string {
  * to pay by cash (confirmed by OTP) or online.
  */
 export function ReminderSheet({
-  visible,
+  target,
   onClose,
   hostelId,
-  dueCount,
-  dueAmount,
 }: {
-  visible: boolean;
+  /** null: closed. */
+  target: ReminderTarget | null;
   onClose: () => void;
   hostelId: string | null;
-  dueCount: number;
-  dueAmount: number;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -65,7 +73,11 @@ export function ReminderSheet({
     setSending(true);
     setError(null);
     try {
-      const result = await api.post<ReminderResultDTO>('/v1/collections/reminders', { channels, ...(hostelId ? { hostelId } : {}) });
+      const result = await api.post<ReminderResultDTO>('/v1/collections/reminders', {
+        channels,
+        ...(hostelId ? { hostelId } : {}),
+        ...(target?.kind === 'one' ? { studentIds: [target.studentId] } : {}),
+      });
       void queryClient.invalidateQueries({ queryKey: ['collections'] });
       onClose();
       Alert.alert('Reminders sent', summary(result, channels));
@@ -77,15 +89,22 @@ export function ReminderSheet({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={target !== null} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
       <View style={[styles.sheet, { backgroundColor: theme.surface, paddingBottom: Spacing.lg + insets.bottom }]}>
         <View style={[styles.handle, { backgroundColor: theme.border }]} />
         <View>
           <AppText variant="heading">Send payment reminder</AppText>
           <AppText color="textSecondary">
-            To {dueCount} tenant{dueCount === 1 ? '' : 's'} who owe {formatINR(dueAmount)}. Each gets a link to pay by cash or online.
+            {target?.kind === 'one'
+              ? `To ${target.name}, who owes ${formatINR(target.amount)}. They get a link to pay by cash or online.`
+              : `To all ${target?.count ?? 0} tenants who owe ${formatINR(target?.amount ?? 0)}. Each gets a link to pay by cash or online.`}
           </AppText>
+          {target?.kind === 'one' && target.lastReminder ? (
+            <AppText variant="caption" color="warning">
+              Last reminder: {reminderWhen(target.lastReminder)}
+            </AppText>
+          ) : null}
         </View>
 
         <View style={styles.options}>
@@ -120,7 +139,12 @@ export function ReminderSheet({
           Reminders also go out on their own every morning from the 1st to the 8th to tenants who still owe rent.
         </AppText>
         <InlineError message={error} />
-        <Button title={`Send to ${dueCount} tenant${dueCount === 1 ? '' : 's'}`} onPress={() => void send()} loading={sending} disabled={channels.length === 0 || dueCount === 0} />
+        <Button
+          title={target?.kind === 'one' ? `Send to ${target.name}` : `Send to all ${target?.count ?? 0}`}
+          onPress={() => void send()}
+          loading={sending}
+          disabled={channels.length === 0 || !target}
+        />
       </View>
     </Modal>
   );

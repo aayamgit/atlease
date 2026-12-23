@@ -20,6 +20,12 @@ export interface MonthPaidItemDTO {
   advance: boolean;
 }
 
+/** When a rent reminder last went to a tenant, and whether it was the automatic one. */
+export interface LastReminderDTO {
+  at: string;
+  auto: boolean;
+}
+
 /** A tenant who still owes money for this month or an earlier one. */
 export interface MonthDueItemDTO {
   student: CollectionTenantDTO;
@@ -30,6 +36,7 @@ export interface MonthDueItemDTO {
   earlier: number;
   /** What is left per month, oldest first (YYYY-MM). */
   months: { month: string; balance: number }[];
+  lastReminder: LastReminderDTO | null;
 }
 
 /**
@@ -49,6 +56,8 @@ export interface MonthlyCollectionDTO {
   pendingEarlier: number;
   paid: MonthPaidItemDTO[];
   due: MonthDueItemDTO[];
+  /** The latest reminder to any tenant now due. */
+  lastReminder: LastReminderDTO | null;
 }
 
 export interface DepositItemDTO {

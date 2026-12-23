@@ -11,6 +11,7 @@ import type { Types } from 'mongoose';
 import type { MembershipContext } from '../../lib/auth-context';
 import { idOf } from '../../lib/ids';
 import { CautionEntry, Invoice, Payment } from '../../models/finance';
+import { ReminderLog } from '../../models/reminders';
 import { Bed } from '../../models/property';
 import { Student } from '../../models/residents';
 import { financeScope } from './queries';
@@ -98,7 +99,16 @@ export async function getMonthlyCollection(
     perStudent.set(key, row);
   }
 
-  const tenants = await tenantsById([...perStudent.values()].map((r) => r.id));
+  const [tenants, reminders] = await Promise.all([
+    tenantsById([...perStudent.values()].map((r) => r.id)),
+    // The latest reminder to each of these tenants, so nobody is reminded twice by mistake.
+    ReminderLog.aggregate<{ _id: Types.ObjectId; at: Date; auto: boolean }>([
+      { $match: { organizationId: scope.organizationId, studentId: { $in: [...perStudent.values()].map((r) => r.id) } } },
+      { $sort: { createdAt: -1 } },
+      { $group: { _id: '$studentId', at: { $first: '$createdAt' }, auto: { $first: '$auto' } } },
+    ]),
+  ]);
+  const lastReminder = new Map(reminders.map((r) => [idOf(r._id), { at: r.at.toISOString(), auto: r.auto }]));
   const monthStart = new Date(`${month}-01T00:00:00+05:30`);
   const paid: MonthPaidItemDTO[] = [];
   const due: MonthDueItemDTO[] = [];
@@ -110,7 +120,7 @@ export async function getMonthlyCollection(
       const months = [...row.earlier.entries()].map(([mo, balance]) => ({ month: mo, balance }));
       if (row.due > 0) months.push({ month, balance: row.due });
       months.sort((a, b) => a.month.localeCompare(b.month));
-      due.push({ student, due: row.due + earlier, thisMonth: row.due, earlier, months });
+      due.push({ student, due: row.due + earlier, thisMonth: row.due, earlier, months, lastReminder: lastReminder.get(key) ?? null });
     } else if (row.billed) {
       const paidOn = lastPaid.get(key) ?? null;
       paid.push({ student, amount: row.paid, paidOn: paidOn?.toISOString() ?? null, advance: paidOn !== null && paidOn < monthStart });
@@ -125,6 +135,10 @@ export async function getMonthlyCollection(
     pendingEarlier: due.reduce((sum, d) => sum + d.earlier, 0),
     paid: paid.sort(byName),
     due: due.sort((a, b) => b.due - a.due || byName(a, b)),
+    lastReminder: due.reduce<MonthlyCollectionDTO['lastReminder']>(
+      (latest, d) => (d.lastReminder && (!latest || d.lastReminder.at > latest.at) ? d.lastReminder : latest),
+      null,
+    ),
   };
 }
 
