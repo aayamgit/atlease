@@ -5,6 +5,7 @@
  */
 import type * as NotificationsModule from 'expo-notifications';
 import { Platform } from 'react-native';
+import { ensureBellChannel } from '../../modules/hostel-bell';
 import { api } from './api';
 
 let Notifications: typeof NotificationsModule | null = null;
@@ -21,8 +22,6 @@ try {
 
 let currentToken: string | null = null;
 
-/** Must match the server (backend/src/modules/notifications/push.service.ts). */
-const BELL_CHANNEL = 'hostel_bell';
 
 /** Asks for permission once and registers this phone with the server. Never throws. */
 export async function registerForPush(): Promise<void> {
@@ -34,23 +33,8 @@ export async function registerForPush(): Promise<void> {
         importance: Notifications.AndroidImportance.HIGH,
         lightColor: '#FCD34D',
       });
-      // Hostel Bell: alarm sound, so it rings even when the phone is on silent or vibrate.
-      await Notifications.setNotificationChannelAsync(BELL_CHANNEL, {
-        name: 'Hostel Bell',
-        description: 'When the warden or owner calls you from the office',
-        importance: Notifications.AndroidImportance.MAX,
-        sound: 'hostel_bell.wav',
-        audioAttributes: {
-          usage: Notifications.AndroidAudioUsage.ALARM,
-          contentType: Notifications.AndroidAudioContentType.SONIFICATION,
-          flags: { enforceAudibility: true, requestHardwareAudioVideoSynchronization: false },
-        },
-        vibrationPattern: [0, 800, 400, 800, 400, 800, 400, 800],
-        enableVibrate: true,
-        bypassDnd: true,
-        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-        lightColor: '#FCD34D',
-      });
+      // Hostel Bell rings through the app's own native code (modules/hostel-bell).
+      ensureBellChannel();
     }
     let { status } = await Notifications.getPermissionsAsync();
     if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;

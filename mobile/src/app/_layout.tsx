@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, AppState } from 'react-native';
 import { PhotoSourceSheet } from '@/components/photo-source-sheet';
 import { Colors } from '@/constants/theme';
 import { ApiError } from '@/lib/api';
@@ -9,6 +10,7 @@ import { homeForRole } from '@/lib/roles';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import OfflineScreen from '@/screens/offline-screen';
 import { onNotificationTap, registerForPush } from '@/lib/push';
+import { startUpdate, stopBell, updateAvailable } from '../../modules/hostel-bell';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -38,6 +40,7 @@ export default function RootLayout() {
         <AuthProvider>
           <RootNavigator />
           <PushBridge />
+          <UpdatePrompt />
           <PhotoSourceSheet />
         </AuthProvider>
       </ThemeProvider>
@@ -55,6 +58,15 @@ function PushBridge() {
     if (signedIn) void registerForPush();
   }, [signedIn]);
 
+  // A ringing Hostel Bell stops as soon as the tenant opens the app.
+  useEffect(() => {
+    stopBell();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') stopBell();
+    });
+    return () => sub.remove();
+  }, []);
+
   useEffect(() => {
     if (!signedIn || !role) return;
     const base = role === 'owner' ? '/owner' : role === 'student' || role === 'guardian' ? '/student' : '/staff';
@@ -68,6 +80,43 @@ function PushBridge() {
       else router.push(`${base}/notifications` as never);
     });
   }, [signedIn, role]);
+
+  return null;
+}
+
+/** How often to ask Google Play again after the app comes back to the front. */
+const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * When Google Play has a newer version, asks to update right away (on opening the app, and again
+ * every few hours it is used). Only for installs from Play; other builds never see it.
+ */
+function UpdatePrompt() {
+  const lastCheck = useRef(0);
+  const asking = useRef(false);
+
+  useEffect(() => {
+    const check = async () => {
+      if (asking.current || Date.now() - lastCheck.current < UPDATE_CHECK_EVERY_MS) return;
+      lastCheck.current = Date.now();
+      if (!(await updateAvailable())) return;
+      asking.current = true;
+      Alert.alert(
+        'New version available',
+        'A new version of atLease is ready, with the latest features and fixes. Update now?',
+        [
+          { text: 'Later', style: 'cancel', onPress: () => (asking.current = false) },
+          { text: 'Update', onPress: () => void startUpdate().finally(() => (asking.current = false)) },
+        ],
+        { cancelable: true, onDismiss: () => (asking.current = false) },
+      );
+    };
+    void check();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void check();
+    });
+    return () => sub.remove();
+  }, []);
 
   return null;
 }

@@ -1,4 +1,5 @@
 import { BELL_REPLIES, BELL_REPLY_LABELS, type BellReply, type MyBellCallDTO } from '@atlease/shared';
+import { useEffect } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { HEADER_NAVY } from '@/components/app-header';
 import { EmptyState, ErrorState, LoadingState, Screen } from '@/components/ui';
@@ -7,6 +8,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { ApiError } from '@/lib/api';
 import { useBellReply, useMyBell } from '@/lib/bell';
 import { timeAgo } from '@/lib/complaints';
+import { stopBell } from '../../../modules/hostel-bell';
 
 const REPLY_COLORS: Record<BellReply, string> = { coming: '#15803D', ok: HEADER_NAVY, busy: '#B91C1C' };
 
@@ -14,11 +16,13 @@ const REPLY_COLORS: Record<BellReply, string> = { coming: '#15803D', ok: HEADER_
 function Ring({ c, latest }: { c: MyBellCallDTO; latest: boolean }) {
   const theme = useTheme();
   const reply = useBellReply();
-  const answer = (r: BellReply) =>
+  const answer = (r: BellReply) => {
+    stopBell();
     reply.mutate(
       { callId: c.id, reply: r },
       { onError: (err) => Alert.alert('Could not send', err instanceof ApiError ? err.message : 'Please try again.') },
     );
+  };
   return (
     <View style={[styles.card, { backgroundColor: theme.surface }, latest && !c.reply && styles.cardNew]}>
       <View style={styles.top}>
@@ -56,6 +60,8 @@ function Ring({ c, latest }: { c: MyBellCallDTO; latest: boolean }) {
 /** The tenant's Hostel Bell: calls from the warden or owner, newest first, each with an answer. */
 export default function MyBellScreen() {
   const query = useMyBell();
+  // Opening the list silences a bell that is still ringing.
+  useEffect(() => stopBell(), []);
   const list = query.data ?? [];
   return (
     <Screen title="Hostel Bell" back={false} refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>

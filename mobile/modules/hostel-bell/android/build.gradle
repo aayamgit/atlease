@@ -1,0 +1,26 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.atlease'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.hostelbell"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // The app already ships both; the bell service extends Expo's Firebase service.
+  compileOnly "host.exp.exponent:expo.modules.notifications:58.1.12"
+  compileOnly "com.google.firebase:firebase-messaging:25.0.1"
+  // In-app updates from Google Play.
+  implementation "com.google.android.play:app-update:2.1.0"
+}

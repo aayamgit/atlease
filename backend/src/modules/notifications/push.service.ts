@@ -32,14 +32,13 @@ export interface PushMessage {
   /** FCM data values must be strings. */
   data?: Record<string, string>;
   /**
-   * A Hostel Bell ring: goes to the app's loud "hostel_bell" channel (alarm sound, rings on silent)
-   * and is dropped if the phone cannot get it within a few minutes.
+   * A Hostel Bell ring. On Android it goes as a data-only message so the app's own code
+   * (mobile/modules/hostel-bell) always receives it, turns the volume up and rings; it is dropped
+   * if the phone cannot get it within a few minutes.
    */
   ring?: boolean;
 }
 
-/** Must match the channel and sound the app creates (mobile/src/lib/push.ts). */
-export const BELL_CHANNEL_ID = 'hostel_bell';
 const BELL_TTL_MS = 5 * 60_000;
 
 export interface PushResult {
@@ -65,19 +64,23 @@ export async function sendPushToUsers(userIds: string[], message: PushMessage): 
 
   for (let i = 0; i < tokens.length; i += FCM_BATCH_SIZE) {
     const batch = tokens.slice(i, i + FCM_BATCH_SIZE);
-    const response = await client.sendEachForMulticast({
-      tokens: batch,
-      notification: { title: message.title, body: message.body },
-      ...(message.data ? { data: message.data } : {}),
-      android: message.ring
+    const response = await client.sendEachForMulticast(
+      message.ring
         ? {
-            priority: 'high',
-            ttl: BELL_TTL_MS,
-            notification: { channelId: BELL_CHANNEL_ID, sound: BELL_CHANNEL_ID, priority: 'max', visibility: 'public', tag: message.data?.callId },
+            tokens: batch,
+            // No "notification" part: Android would show it by itself and skip the app's bell code.
+            data: { ...message.data, title: message.title, body: message.body },
+            android: { priority: 'high', ttl: BELL_TTL_MS },
+            apns: { headers: { 'apns-priority': '10' }, payload: { aps: { alert: { title: message.title, body: message.body }, sound: 'default' } } },
           }
-        : { priority: 'high' },
-      apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } },
-    });
+        : {
+            tokens: batch,
+            notification: { title: message.title, body: message.body },
+            ...(message.data ? { data: message.data } : {}),
+            android: { priority: 'high' },
+            apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } },
+          },
+    );
     sent += response.successCount;
     failed += response.failureCount;
     response.responses.forEach((r, index) => {
