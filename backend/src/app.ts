@@ -16,6 +16,7 @@ import { cashfreeWebhookRouter, gatewayRouter } from './modules/gateway/gateway.
 import { platformGatewayRouter } from './modules/gateway/platform-gateway.routes';
 import { platformStaffRouter } from './modules/platform/platform-staff.routes';
 import { platformTransactionsRouter } from './modules/platform/platform-transactions.routes';
+import { platformWhatsappRouter } from './modules/platform/platform-whatsapp.routes';
 import { hostelsRouter } from './modules/hostels/hostels.routes';
 import { organizationRouter } from './modules/organization/organization.routes';
 import { platformRouter } from './modules/platform/platform.routes';
@@ -37,6 +38,7 @@ function v1Router(): Router {
   v1.use('/platform/organizations/:orgId/payment-gateways', platformGatewayRouter);
   v1.use('/platform/organizations/:orgId/staff', platformStaffRouter);
   v1.use('/platform/organizations/:orgId/hostels/:hostelId/transactions', platformTransactionsRouter);
+  v1.use('/platform/whatsapp', platformWhatsappRouter);
   v1.use('/platform', platformRouter);
   // No login: a tenant opens their admission link from an SMS. The link's secret is the key.
   v1.use('/public/invites', publicInvitesRouter);

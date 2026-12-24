@@ -77,7 +77,7 @@ const schema = z
     WHATSAPP_API_URL: z.url().optional(),
     WHATSAPP_API_KEY: z.string().optional(),
     WHATSAPP_WABA_ID: z.string().optional(),
-    /** Meta WhatsApp Cloud API (graph.facebook.com): access token, sending number's id and Graph version. Not used yet. */
+    /** Meta WhatsApp Cloud API (graph.facebook.com): access token, sending number's id and Graph version. Used by the admin's template page. */
     WHATSAPP_META_TOKEN: z.string().optional(),
     WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
     WHATSAPP_API_VERSION: z.string().default('v25.0'),

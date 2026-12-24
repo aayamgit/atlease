@@ -63,7 +63,8 @@ export default function OrganizationsPage() {
       <header className="bg-[#1F2266] text-white [&_button]:border-white/30 [&_button:hover]:bg-white/10">
         <div className="mx-auto flex max-w-7xl items-center px-4 py-4 sm:px-6">
           <AdminBrand />
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <Link href="/wabatemplate" className="rounded-lg border border-white/30 px-3 py-1.5 text-sm hover:bg-white/10">WhatsApp templates</Link>
             <LogoutButton endpoint={`${ADMIN_API}/auth/logout`} afterLogout={ADMIN_LOGIN_PATH} />
           </div>
         </div>
