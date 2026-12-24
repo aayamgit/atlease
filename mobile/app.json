@@ -2,7 +2,7 @@
   "expo": {
     "name": "Atlease",
     "slug": "atlease",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "atlease",
@@ -33,6 +33,7 @@
     },
     "android": {
       "package": "com.atlease.app",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#1B1C5A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
