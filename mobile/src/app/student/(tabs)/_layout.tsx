@@ -1,7 +1,7 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 import { RoleTabs } from '@/components/role-navigation';
 
-/** Student app: Home, Payments, Hostel Calls, Services, Profile. */
+/** Student app: Home, Payments, Hostel Bell, Services, Profile. */
 export default function StudentTabs() {
   return (
     <RoleTabs>
@@ -14,7 +14,7 @@ export default function StudentTabs() {
         <NativeTabs.Trigger.Icon sf="creditcard.fill" md="payments" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="calls">
-        <NativeTabs.Trigger.Label>Hostel Calls</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Hostel Bell</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="bell.fill" md="notifications" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="services">

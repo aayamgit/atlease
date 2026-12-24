@@ -15,6 +15,7 @@ import { useStudentAccount } from '@/lib/finance';
 import { hostelPhotoSource, pickPhotos, uploadStudentDocument } from '@/lib/photos';
 import { useStudent } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
+import { RingSheet, type RingTarget } from '@/components/ring-sheet';
 import { STUDENT_STATUS_LABEL } from './students-screen';
 import { DocumentsTab } from './tenant/documents-tab';
 import { FeesTab } from './tenant/fees-tab';
@@ -33,6 +34,8 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
 
 /** Navy band under the navbar: photo or initial, name, status, hostel, room and bed, call. */
 function ProfileBand({ student, canEdit }: { student: StudentDetailDTO; canEdit: boolean }) {
+  const canRing = useCan('call.send') && Boolean(student.hostel) && ['active', 'on_leave', 'notice'].includes(student.status);
+  const [ringing, setRinging] = useState<RingTarget | null>(null);
   const base = useRoleBase();
   const theme = useTheme();
   const queryClient = useQueryClient();
@@ -110,14 +113,26 @@ function ProfileBand({ student, canEdit }: { student: StudentDetailDTO; canEdit:
             </Pressable>
           ) : null}
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Call ${student.name}`}
-          onPress={() => call(student.phone)}
-          style={({ pressed }) => [styles.bigCall, pressed && styles.pressed]}>
-          <SymbolView name={sym('phone.fill', 'call')} size={28} tintColor={NAVY} />
-        </Pressable>
+        <View style={styles.bandActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Call ${student.name}`}
+            onPress={() => call(student.phone)}
+            style={({ pressed }) => [styles.bigCall, pressed && styles.pressed]}>
+            <SymbolView name={sym('phone.fill', 'call')} size={26} tintColor={NAVY} />
+          </Pressable>
+          {canRing && student.hostel ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Ring ${student.name} with Hostel Bell`}
+              onPress={() => student.hostel && setRinging({ hostelId: student.hostel.id, who: student.name, studentIds: [student.id] })}
+              style={({ pressed }) => [styles.bigCall, styles.bellBtn, pressed && styles.pressed]}>
+              <SymbolView name={sym('bell.fill', 'notifications_active')} size={24} tintColor={NAVY} />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
+      <RingSheet target={ringing} onClose={() => setRinging(null)} />
       <Modal visible={viewing} transparent animationType="fade" onRequestClose={() => setViewing(false)} statusBarTranslucent>
         <Pressable style={styles.viewer} onPress={() => setViewing(false)} accessibilityLabel="Close">
           {photo ? <Image source={hostelPhotoSource(photo.path)} style={styles.viewerImage} contentFit="contain" /> : null}
@@ -251,6 +266,8 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 13, fontWeight: '700' },
   bandLine: { fontSize: 15, color: 'rgba(255,255,255,0.88)' },
   bigCall: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  bandActions: { gap: Spacing.sm, alignItems: 'center' },
+  bellBtn: { backgroundColor: '#FCD34D' },
   tabs: {
     flexDirection: 'row',
     marginTop: -22,

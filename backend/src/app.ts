@@ -26,6 +26,7 @@ import { expensesRouter } from './modules/expenses/expenses.routes';
 import { staffRouter } from './modules/staff/staff.routes';
 import { studentSelfRouter, studentsRouter } from './modules/students/students.routes';
 import { notificationsRouter, staffComplaintsRouter, tenantComplaintsRouter } from './modules/complaints/complaints.routes';
+import { bellRouter, myBellRouter } from './modules/bell/bell.routes';
 
 function v1Router(): Router {
   const v1 = Router();
@@ -53,9 +54,11 @@ function v1Router(): Router {
   org.use('/staff', staffRouter);
   org.use('/expenses', expensesRouter);
   org.use('/my/complaints', tenantComplaintsRouter);
+  org.use('/my/bell', myBellRouter);
   org.use('/my', studentSelfRouter);
   org.use('/complaints', staffComplaintsRouter);
   org.use('/notifications', notificationsRouter);
+  org.use('/bell', bellRouter);
   org.use(billingRouter);
   org.use(gatewayRouter);
   v1.use(org);

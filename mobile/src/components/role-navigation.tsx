@@ -49,6 +49,7 @@ export function RoleStack({ area }: { area: 'owner' | 'staff' }) {
       <Stack.Screen name="invoice/[invoiceId]" options={{ title: 'Invoice' }} />
       <Stack.Screen name="receipt/[paymentId]" options={{ title: 'Receipt' }} />
       {area === 'owner' ? <Stack.Screen name="complaints" options={{ headerShown: false }} /> : null}
+      {area === 'owner' ? <Stack.Screen name="bell" options={{ headerShown: false }} /> : null}
       <Stack.Screen name="complaint/[complaintId]" options={{ title: 'Complaint' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
     </Stack>

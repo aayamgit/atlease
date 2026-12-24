@@ -21,6 +21,9 @@ try {
 
 let currentToken: string | null = null;
 
+/** Must match the server (backend/src/modules/notifications/push.service.ts). */
+const BELL_CHANNEL = 'hostel_bell';
+
 /** Asks for permission once and registers this phone with the server. Never throws. */
 export async function registerForPush(): Promise<void> {
   if (!Notifications || Platform.OS === 'web') return;
@@ -29,6 +32,23 @@ export async function registerForPush(): Promise<void> {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'atLease',
         importance: Notifications.AndroidImportance.HIGH,
+        lightColor: '#FCD34D',
+      });
+      // Hostel Bell: alarm sound, so it rings even when the phone is on silent or vibrate.
+      await Notifications.setNotificationChannelAsync(BELL_CHANNEL, {
+        name: 'Hostel Bell',
+        description: 'When the warden or owner calls you from the office',
+        importance: Notifications.AndroidImportance.MAX,
+        sound: 'hostel_bell.wav',
+        audioAttributes: {
+          usage: Notifications.AndroidAudioUsage.ALARM,
+          contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+          flags: { enforceAudibility: true, requestHardwareAudioVideoSynchronization: false },
+        },
+        vibrationPattern: [0, 800, 400, 800, 400, 800, 400, 800],
+        enableVibrate: true,
+        bypassDnd: true,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
         lightColor: '#FCD34D',
       });
     }

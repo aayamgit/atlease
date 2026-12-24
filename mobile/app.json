@@ -59,7 +59,8 @@
       [
         "expo-notifications",
         {
-          "color": "#1F2266"
+          "color": "#1F2266",
+          "sounds": ["./assets/sounds/hostel_bell.wav"]
         }
       ]
     ],

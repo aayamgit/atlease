@@ -17,10 +17,12 @@ const ICONS: Record<string, ReturnType<typeof sym>> = {
   payment_received: sym('indianrupeesign.circle.fill', 'payments'),
   rent_due: sym('bell.badge.fill', 'notifications_active'),
   admission: sym('person.crop.circle.badge.plus', 'person_add'),
+  hostel_bell_reply: sym('bell.and.waves.left.and.right.fill', 'notifications_active'),
 };
 
 /** Where a notification leads, for this kind of user. */
 function open(n: NotificationDTO, base: '/owner' | '/staff' | '/student') {
+  if (n.kind === 'hostel_bell_reply') return router.push((base === '/owner' ? '/owner/bell' : '/staff/calls') as never);
   if (n.data.complaintId) return router.push(`${base}/complaint/${n.data.complaintId}` as never);
   if (base === '/student') {
     if (n.kind === 'rent_due' && n.data.url) return void Linking.openURL(n.data.url);

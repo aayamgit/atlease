@@ -59,7 +59,9 @@ function PushBridge() {
     if (!signedIn || !role) return;
     const base = role === 'owner' ? '/owner' : role === 'student' || role === 'guardian' ? '/student' : '/staff';
     return onNotificationTap((data) => {
-      if (data.complaintId) router.push(`${base}/complaint/${data.complaintId}` as never);
+      if (data.kind === 'hostel_bell') router.push('/student/calls' as never);
+      else if (data.kind === 'hostel_bell_reply') router.push((base === '/owner' ? '/owner/bell' : '/staff/calls') as never);
+      else if (data.complaintId) router.push(`${base}/complaint/${data.complaintId}` as never);
       else if (base === '/student') router.push('/student/payments' as never);
       else if (data.paymentId) router.push(`${base}/receipt/${data.paymentId}` as never);
       else if (data.studentId) router.push(`${base}/student/${data.studentId}` as never);

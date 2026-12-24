@@ -31,20 +31,34 @@ export interface PushMessage {
   body: string;
   /** FCM data values must be strings. */
   data?: Record<string, string>;
+  /**
+   * A Hostel Bell ring: goes to the app's loud "hostel_bell" channel (alarm sound, rings on silent)
+   * and is dropped if the phone cannot get it within a few minutes.
+   */
+  ring?: boolean;
 }
+
+/** Must match the channel and sound the app creates (mobile/src/lib/push.ts). */
+export const BELL_CHANNEL_ID = 'hostel_bell';
+const BELL_TTL_MS = 5 * 60_000;
 
 export interface PushResult {
   enabled: boolean;
   sent: number;
   failed: number;
+  /** Users with at least one device that took the message. */
+  reachedUserIds: string[];
 }
 
 /** Sends a notification to every registered device of the given users and prunes dead tokens. */
 export async function sendPushToUsers(userIds: string[], message: PushMessage): Promise<PushResult> {
   const client = getMessagingClient();
-  if (!client) return { enabled: false, sent: 0, failed: 0 };
+  if (!client) return { enabled: false, sent: 0, failed: 0, reachedUserIds: [] };
 
-  const tokens = (await DeviceToken.find({ userId: { $in: userIds } }).select('token').lean()).map((t) => t.token);
+  const devices = await DeviceToken.find({ userId: { $in: userIds } }).select('token userId').lean();
+  const tokens = devices.map((t) => t.token);
+  const userOf = new Map(devices.map((t) => [t.token, String(t.userId)]));
+  const reached = new Set<string>();
   let sent = 0;
   let failed = 0;
   const stale: string[] = [];
@@ -55,17 +69,24 @@ export async function sendPushToUsers(userIds: string[], message: PushMessage): 
       tokens: batch,
       notification: { title: message.title, body: message.body },
       ...(message.data ? { data: message.data } : {}),
-      android: { priority: 'high' },
+      android: message.ring
+        ? {
+            priority: 'high',
+            ttl: BELL_TTL_MS,
+            notification: { channelId: BELL_CHANNEL_ID, sound: BELL_CHANNEL_ID, priority: 'max', visibility: 'public', tag: message.data?.callId },
+          }
+        : { priority: 'high' },
       apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } },
     });
     sent += response.successCount;
     failed += response.failureCount;
     response.responses.forEach((r, index) => {
       const token = batch[index];
+      if (r.success && token) reached.add(userOf.get(token) ?? '');
       if (!r.success && token && STALE_TOKEN_CODES.has(r.error?.code ?? '')) stale.push(token);
     });
   }
 
   if (stale.length > 0) await DeviceToken.deleteMany({ token: { $in: stale } });
-  return { enabled: true, sent, failed };
+  return { enabled: true, sent, failed, reachedUserIds: [...reached].filter(Boolean) };
 }

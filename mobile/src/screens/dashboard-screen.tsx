@@ -120,6 +120,7 @@ export default function DashboardScreen() {
     { key: 'payments', label: 'Payments', icon: icon('creditcard', 'credit_card'), tint: TINT.peach, permission: 'payment.read', run: `${base}/collections` },
     { key: 'staff', label: 'Staff', icon: icon('person.3', 'groups'), tint: TINT.purple, permission: 'staff.read', run: base === '/owner' ? '/owner/staff' : null },
     { key: 'expense', label: 'Expenses', icon: icon('doc.text', 'receipt_long'), tint: TINT.peach, permission: 'expense.manage', run: base === '/owner' ? '/owner/expenses' : null },
+    { key: 'bell', label: 'Hostel Bell', icon: icon('bell.and.waves.left.and.right', 'notifications_active'), tint: TINT.amber, permission: 'call.send', run: base === '/owner' ? '/owner/bell' : '/staff/calls' },
     { key: 'complaints', label: 'Complaints', icon: icon('exclamationmark.bubble', 'feedback'), tint: TINT.blue, permission: 'complaint.manage', run: `${base}/complaints` },
     // Only when at least one hostel serves food.
     ...((hostels.data ?? []).some((h) => h.messEnabled)

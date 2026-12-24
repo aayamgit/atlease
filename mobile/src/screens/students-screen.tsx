@@ -7,6 +7,7 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppHeader, HEADER_NAVY } from '@/components/app-header';
 import { BedPicker } from '@/components/bed-picker';
+import { RingSheet, type RingTarget } from '@/components/ring-sheet';
 import { AppText, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { MaxContentWidth, Spacing, STUDENT_STATUS_TONE } from '@/constants/theme';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
@@ -112,6 +113,8 @@ export default function StudentsScreen() {
   const keyboard = useKeyboardHeight();
   const base = useRoleBase();
   const canAdmit = useCan('student.manage');
+  const canRing = useCan('call.send');
+  const [ringing, setRinging] = useState<RingTarget | null>(null);
   /** A tenant is admitted to a vacant bed, so "Add" first asks for the room and bed in a pop-up. */
   const [picking, setPicking] = useState(false);
   const [search, setSearch] = useState('');
@@ -206,6 +209,24 @@ export default function StudentsScreen() {
             <AppText color="textSecondary">
               {total} tenant{total === 1 ? '' : 's'}
             </AppText>
+            {canRing && hostelId && filter === 'active' && total > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ring these tenants with Hostel Bell"
+                hitSlop={8}
+                onPress={() => {
+                  const floor = floors.find((f) => f.id === floorId);
+                  setRinging(
+                    floor
+                      ? { hostelId, floorId: floor.id, who: `everyone on ${floor.block ? `${floor.block} · ${floor.name}` : floor.name}` }
+                      : { hostelId, who: 'all tenants' },
+                  );
+                }}
+                style={({ pressed }) => [styles.ringBtn, pressed && styles.pressed]}>
+                <SymbolView name={sym('bell.fill', 'notifications_active')} size={16} tintColor={HEADER_NAVY} />
+                <Text style={styles.ringText}>{floorId ? 'Ring floor' : 'Ring all'}</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={sort === 'name' ? 'Sorted A to Z. Tap for newest first' : 'Newest first. Tap for A to Z'}
@@ -243,6 +264,7 @@ export default function StudentsScreen() {
         </View>
       ) : null}
       {canAdmit ? <BedPicker visible={picking} onClose={() => setPicking(false)} /> : null}
+      <RingSheet target={ringing} onClose={() => setRinging(null)} />
     </View>
   );
 }
@@ -285,6 +307,8 @@ const styles = StyleSheet.create({
   list: { padding: Spacing.md, gap: Spacing.sm, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   sortBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  ringText: { fontSize: 13, fontWeight: '800', color: HEADER_NAVY },
+  ringBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: YELLOW, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, marginLeft: 'auto', marginRight: Spacing.md },
   sortText: { fontSize: 15, fontWeight: '700', color: HEADER_NAVY },
   card: {
     flexDirection: 'row',

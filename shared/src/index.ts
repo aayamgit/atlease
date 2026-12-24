@@ -16,3 +16,4 @@ export * from './payment-gateways';
 export * from './platform-admin';
 export * from './collections';
 export * from './complaints';
+export * from './hostel-bell';
