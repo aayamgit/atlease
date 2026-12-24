@@ -90,7 +90,7 @@ export default function Home() {
               <span className="text-xl font-extrabold tracking-tight">
                 at<span className="text-[#FCD34D]">Lease</span>
               </span>
-              <span className="mt-1 text-[10px] font-medium tracking-wide text-white/70">by AAYAM Career Institute</span>
+              <span className="mt-1 text-[10px] font-medium tracking-wide text-white/70">by {LEGAL.companyShort}</span>
             </span>
           </Link>
           <div className="hidden items-center gap-7 text-sm font-medium text-white/80 md:flex">

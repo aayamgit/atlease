@@ -6,13 +6,15 @@ import type { ReactNode } from 'react';
 export const LEGAL = {
   brand: 'atLease',
   /** The company that owns and runs atLease. */
-  company: 'AAYAM Career Institute Pvt Ltd',
+  company: 'Allied Business Management Pvt. Ltd.',
+  /** Short form shown under the logo. */
+  companyShort: 'Allied Business Management',
   email: 'atlease8@gmail.com',
   phone: '+91 72240 58393',
   phoneHref: 'tel:+917224058393',
   whatsapp: 'https://wa.me/917224058393',
   website: 'https://www.atlease.co.in',
-  updated: '22 December 2026',
+  updated: '24 December 2026',
 } as const;
 
 /** Shared look for Privacy, Refund and Terms: navy header, readable text, links between them. */
@@ -27,7 +29,7 @@ export function LegalPage({ title, intro, children }: { title: string; intro: st
               <span className="text-lg font-extrabold">
                 at<span className="text-[#FCD34D]">Lease</span>
               </span>
-              <span className="mt-1 text-[10px] font-medium tracking-wide text-white/70">by AAYAM Career Institute</span>
+              <span className="mt-1 text-[10px] font-medium tracking-wide text-white/70">by {LEGAL.companyShort}</span>
             </span>
           </Link>
           <Link href="/" className="text-sm font-semibold text-white/80 hover:text-white">
