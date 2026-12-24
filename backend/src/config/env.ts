@@ -77,6 +77,10 @@ const schema = z
     WHATSAPP_API_URL: z.url().optional(),
     WHATSAPP_API_KEY: z.string().optional(),
     WHATSAPP_WABA_ID: z.string().optional(),
+    /** Meta WhatsApp Cloud API (graph.facebook.com): access token, sending number's id and Graph version. Not used yet. */
+    WHATSAPP_META_TOKEN: z.string().optional(),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+    WHATSAPP_API_VERSION: z.string().default('v25.0'),
     /** Approved template names. The form link one: body {{1}} name, {{2}} hostel; URL button {{1}} = link code. */
     WHATSAPP_FORM_TEMPLATE: z.string().default('admission_form_link'),
     /** Rent reminder: body {{1}} name, {{2}} hostel, {{3}} month, {{4}} amount; URL button {{1}} = pay link code. */
