@@ -23,7 +23,7 @@ export default function AdminLoginPage() {
   const [busy, setBusy] = useState(false);
   /** When a new OTP may be asked for (ms since epoch), and a clock that ticks while waiting. */
   const [resendAt, setResendAt] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(0);
   const waitSeconds = Math.max(0, Math.ceil((resendAt - now) / 1000));
 
   useEffect(() => {
