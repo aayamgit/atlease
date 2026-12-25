@@ -10,6 +10,15 @@ if (!process.env.NODE_ENV || process.env.NODE_ENV === 'development') {
   }
 }
 
+/**
+ * An SMS text. Hosting dashboards keep quotes pasted from a .env file ("..."), which would put them
+ * into the SMS, and operators then drop it for not matching the DLT template. So outer quotes go.
+ */
+const smsText = z
+  .string()
+  .transform((s) => s.trim().replace(/^(["'])([\s\S]*)\1$/, '$2').trim())
+  .optional();
+
 const csv = z
   .string()
   .default('')
@@ -59,18 +68,18 @@ const schema = z
     SMS_DLT_ENTITY_ID: z.string().optional(),
     SMS_DLT_TEMPLATE_ID: z.string().optional(),
     /** e.g. "{otp} is your OTP for Atlease. Valid for 10 minutes." */
-    SMS_OTP_TEMPLATE: z.string().optional(),
+    SMS_OTP_TEMPLATE: smsText,
     /**
      * Rent reminder SMS: its own DLT template and id. The text may use {name}, {amount}, {month},
      * {hostel} and {link}. Without both, reminders go by app notification only.
      */
-    SMS_REMINDER_TEMPLATE: z.string().optional(),
+    SMS_REMINDER_TEMPLATE: smsText,
     SMS_REMINDER_TEMPLATE_ID: z.string().optional(),
     /**
      * Payment received SMS with the receipt link: its own DLT template and id. The text may use
      * {name}, {amount}, {month}, {hostel}, {receipt} and {link}. Without both, no receipt SMS.
      */
-    SMS_RECEIPT_TEMPLATE: z.string().optional(),
+    SMS_RECEIPT_TEMPLATE: smsText,
     SMS_RECEIPT_TEMPLATE_ID: z.string().optional(),
 
     /** WhatsApp Business messages through wa0.in (Aayam). Off unless the URL and key are set. */
