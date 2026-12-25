@@ -25,7 +25,8 @@ export interface ReceiptSms {
 
 export interface SmsProvider {
   readonly name: string;
-  sendOtp(phone: string, code: string): Promise<void>;
+  /** Resolves with the gateway's job id, when it gives one. */
+  sendOtp(phone: string, code: string): Promise<string | null | void>;
   /** False when no DLT template for receipts is set up: no receipt SMS then. */
   readonly canSendReceipts: boolean;
   sendReceipt(phone: string, receipt: ReceiptSms): Promise<void>;
@@ -123,9 +124,13 @@ export function smsGatewayHubProvider(config: SmsGatewayHubConfig): SmsProvider 
     const ok = body?.ErrorCode === '000' || body?.ErrorCode === '0';
     if (!ok) {
       logger.error({ phone, errorCode: body?.ErrorCode, errorMessage: body?.ErrorMessage }, `SMSGatewayHub rejected the ${what} SMS`);
-      throw new AppError(502, 'SMS_FAILED', `Could not send the ${what} SMS. Please try again.`);
+      throw new AppError(502, 'SMS_FAILED', `Could not send the ${what} SMS. Please try again.`, {
+        errorCode: body?.ErrorCode,
+        errorMessage: body?.ErrorMessage,
+      });
     }
     logger.info({ phone, jobId: body?.JobId }, `${what} SMS sent`);
+    return body?.JobId ? String(body.JobId) : null;
   };
   return {
     name: 'smsgatewayhub',

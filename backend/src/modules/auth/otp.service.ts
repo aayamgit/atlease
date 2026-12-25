@@ -32,7 +32,7 @@ export async function requestOtp(phone: string, ip?: string): Promise<OtpRequest
   const code = env.OTP_DEV_CODE ?? generateOtp();
   // Only the newest OTP works.
   await OtpChallenge.updateMany({ phone, consumedAt: null }, { $set: { consumedAt: new Date(now) } });
-  await OtpChallenge.create({
+  const challenge = await OtpChallenge.create({
     phone,
     codeHash: hashOtp(phone, code),
     expiresAt: new Date(now + env.OTP_TTL_SECONDS * 1000),
@@ -42,7 +42,13 @@ export async function requestOtp(phone: string, ip?: string): Promise<OtpRequest
   // goes out in the background. A failed send is logged; the user can ask again after the cooldown.
   void getSmsProvider()
     .sendOtp(phone, code)
-    .catch((err: unknown) => logger.error({ err, phone }, 'OTP SMS was not sent'));
+    .then((jobId) => (jobId ? OtpChallenge.updateOne({ _id: challenge._id }, { $set: { smsJobId: jobId } }) : null))
+    .catch(async (err: unknown) => {
+      logger.error({ err, phone }, 'OTP SMS was not sent');
+      const details = err instanceof AppError ? (err.details as { errorCode?: string; errorMessage?: string } | undefined) : undefined;
+      const reason = details?.errorCode ? `${details.errorCode} ${details.errorMessage ?? ''}`.trim() : err instanceof Error ? err.message : 'unknown';
+      await OtpChallenge.updateOne({ _id: challenge._id }, { $set: { smsError: reason.slice(0, 300) } }).catch(() => {});
+    });
 
   return { expiresIn: env.OTP_TTL_SECONDS, resendIn: env.OTP_RESEND_COOLDOWN_SECONDS };
 }

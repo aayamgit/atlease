@@ -120,6 +120,9 @@ const otpChallengeSchema = new Schema(
     expiresAt: { type: Date, required: true },
     consumedAt: { type: Date },
     ip: { type: String },
+    /** What the SMS gateway said: its job id, or why it refused. Lets a missing SMS be traced. */
+    smsJobId: { type: String },
+    smsError: { type: String },
   },
   { timestamps: true },
 );
