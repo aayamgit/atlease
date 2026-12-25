@@ -4,7 +4,7 @@ import { AdminBrand } from '../brand';
 
 import { formatPhone, normalizePhone, OTP_LENGTH, type SessionInfoDTO } from '@atlease/shared';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { adminApi as api } from '@/lib/admin-client';
 import { ADMIN_PATH } from '@/lib/admin-path';
 import { ApiError } from '@/lib/client';
@@ -21,6 +21,16 @@ export default function AdminLoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** When a new OTP may be asked for (ms since epoch), and a clock that ticks while waiting. */
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const waitSeconds = Math.max(0, Math.ceil((resendAt - now) / 1000));
+
+  useEffect(() => {
+    if (step !== 'otp' || resendAt <= Date.now()) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [step, resendAt]);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -42,17 +52,38 @@ export default function AdminLoginPage() {
       return;
     }
     void run(async () => {
-      try {
-        await api.post('/v1/auth/otp/request', { phone: normalized });
-        setNotice(null);
-      } catch (err) {
-        // Too soon for a new OTP: the one sent a moment ago still works, so go on to typing it.
-        if (!(err instanceof ApiError && err.status === 429)) throw err;
-        setNotice(`${err.message} You can use the OTP sent earlier.`);
-      }
+      await askForOtp(normalized);
       setPhone(normalized);
       setStep('otp');
     });
+  };
+
+  /** Sends an OTP and starts the resend countdown. Too soon is not an error: the last OTP still works. */
+  const askForOtp = async (to: string) => {
+    try {
+      const sent = await api.post<{ resendIn?: number }>('/v1/auth/otp/request', { phone: to });
+      setNotice(null);
+      setResendAt(Date.now() + (sent?.resendIn ?? 30) * 1000);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 429)) throw err;
+      setNotice(`${err.message} You can use the OTP sent earlier.`);
+      setResendAt(Date.now() + 30_000);
+    }
+    setNow(Date.now());
+  };
+
+  const resend = () =>
+    void run(async () => {
+      setCode('');
+      await askForOtp(phone);
+      setNotice((n) => n ?? 'A new OTP is on its way. Use the newest SMS.');
+    });
+
+  const changeNumber = () => {
+    setStep('phone');
+    setCode('');
+    setError(null);
+    setNotice(null);
   };
 
   const verify = (e: FormEvent) => {
@@ -104,6 +135,14 @@ export default function AdminLoginPage() {
             <button className={primary} disabled={busy || code.length !== OTP_LENGTH}>
               {busy ? 'Checking…' : 'Verify'}
             </button>
+            <div className="flex items-center justify-between text-sm font-semibold">
+              <button type="button" onClick={changeNumber} disabled={busy} className="text-indigo-700 hover:underline disabled:opacity-50">
+                Change number
+              </button>
+              <button type="button" onClick={resend} disabled={busy || waitSeconds > 0} className="text-indigo-700 hover:underline disabled:text-slate-400 disabled:no-underline">
+                {waitSeconds > 0 ? `Resend OTP in ${waitSeconds}s` : 'Resend OTP'}
+              </button>
+            </div>
           </form>
         )}
       </div>
