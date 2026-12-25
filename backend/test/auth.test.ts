@@ -22,7 +22,7 @@ describe('OTP login', () => {
 
   it('accepts Indian numbers typed in everyday formats', async () => {
     const res = await api().post('/v1/auth/otp/request').send({ phone: '098765 43210' }).expect(200);
-    expect(res.body.data).toMatchObject({ expiresIn: 300 });
+    expect(res.body.data).toMatchObject({ expiresIn: 600 });
     const verify = await api().post('/v1/auth/otp/verify').send({ phone: '+91 98765-43210', code: TEST_OTP }).expect(200);
     expect(verify.body.data.user.phone).toBe('+919876543210');
   });

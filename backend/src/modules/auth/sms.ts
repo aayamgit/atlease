@@ -1,6 +1,7 @@
 import { env } from '../../config/env';
 import { AppError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
+import { DLT } from './dlt-templates';
 
 /** What goes into a rent reminder SMS. */
 export interface ReminderSms {
@@ -98,6 +99,8 @@ export interface SmsGatewayHubConfig {
  */
 export function smsGatewayHubProvider(config: SmsGatewayHubConfig): SmsProvider {
   const send = async (phone: string, text: string, templateId: string, what: string) => {
+    // Kept running without the key, so the reason is saved on the OTP instead of a failed deploy.
+    if (!config.apiKey) throw new AppError(503, 'SMS_NOT_SET_UP', 'SMS_API_KEY is not set on the server.');
     const params = new URLSearchParams({
       APIKey: config.apiKey,
       senderid: config.senderId,
@@ -160,10 +163,10 @@ export function getSmsProvider(): SmsProvider {
       configured = smsGatewayHubProvider({
         apiUrl: env.SMS_API_URL,
         apiKey: env.SMS_API_KEY ?? '',
-        senderId: env.SMS_SENDER_ID ?? '',
-        entityId: env.SMS_DLT_ENTITY_ID ?? '',
-        templateId: env.SMS_DLT_TEMPLATE_ID ?? '',
-        template: env.SMS_OTP_TEMPLATE ?? '',
+        senderId: DLT.senderId,
+        entityId: DLT.entityId,
+        templateId: DLT.otp.templateId,
+        template: DLT.otp.text,
         reminderTemplate: env.SMS_REMINDER_TEMPLATE,
         reminderTemplateId: env.SMS_REMINDER_TEMPLATE_ID,
         receiptTemplate: env.SMS_RECEIPT_TEMPLATE,
