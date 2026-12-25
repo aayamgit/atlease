@@ -24,9 +24,13 @@ export function validWebhookSignature(rawBody: Buffer, header: string | undefine
  * codes and names: the message of a bad header would quote the token.
  */
 function failureCode(err: unknown): string {
-  const e = err as { name?: string; code?: string; cause?: { code?: string; name?: string } } | null;
+  const e = err as { name?: string; code?: string; message?: string; cause?: { code?: string; name?: string } } | null;
+  if (e?.name === 'TypeError' && !e.cause) {
+    if (/header|ByteString/i.test(e.message ?? '')) return 'bad_characters_in_WHATSAPP_META_TOKEN';
+    if (/url/i.test(e.message ?? '')) return 'bad_WHATSAPP_PHONE_NUMBER_ID_or_API_VERSION';
+  }
   const code = e?.cause?.code || e?.code || e?.cause?.name || e?.name || 'unknown';
-  return /^[A-Za-z_]{2,40}$/.test(code) ? code : 'unknown';
+  return /^[A-Za-z_]{2,60}$/.test(code) ? code : 'unknown';
 }
 
 type GraphResult = { ok: true; data: any } | { ok: false; status: number; error: string };

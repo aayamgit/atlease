@@ -20,12 +20,13 @@ const smsText = z
   .optional();
 
 /**
- * A token or id. Pasting into a hosting dashboard can bring quotes, spaces or a line break along,
- * which breaks the Authorization header; none of these values can contain them, so they go.
+ * A token or id. Pasting into a hosting dashboard can bring quotes, spaces, a line break or an
+ * invisible character (such as a zero-width space) along, which breaks the Authorization header.
+ * These values are plain ASCII with no quotes, so anything else goes.
  */
 const tokenValue = z
   .string()
-  .transform((s) => s.replace(/\s+/g, '').replace(/^["'\u2018\u2019\u201C\u201D]+|["'\u2018\u2019\u201C\u201D]+$/g, '') || undefined)
+  .transform((s) => s.replace(/[^\x21-\x7E]/g, '').replace(/["'`]/g, '') || undefined)
   .optional();
 
 const csv = z
