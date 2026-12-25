@@ -81,6 +81,13 @@ const schema = z
     WHATSAPP_META_TOKEN: z.string().optional(),
     WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
     WHATSAPP_API_VERSION: z.string().default('v25.0'),
+    /**
+     * Live chat on the same Meta number. The app secret (Meta app -> App settings -> Basic) checks
+     * each webhook's X-Hub-Signature-256; without it every webhook is refused. The verify token is
+     * any long random string, typed again in Meta's webhook setup.
+     */
+    WHATSAPP_APP_SECRET: z.string().optional().or(z.literal('').transform(() => undefined)),
+    WHATSAPP_VERIFY_TOKEN: z.string().optional().or(z.literal('').transform(() => undefined)),
     /** Approved template names. The form link one: body {{1}} name, {{2}} hostel; URL button {{1}} = link code. */
     WHATSAPP_FORM_TEMPLATE: z.string().default('admission_form_link'),
     /** Rent reminder: body {{1}} name, {{2}} hostel, {{3}} month, {{4}} amount; URL button {{1}} = pay link code. */

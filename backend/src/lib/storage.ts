@@ -35,11 +35,15 @@ export async function putObject(key: string, body: Buffer, contentType: string):
   await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }));
 }
 
-export async function getObject(key: string): Promise<{ body: Readable; contentType: string | undefined; size: number | undefined }> {
+/** `range` is an HTTP Range header ("bytes=0-1023"); the reply then says which bytes came back. */
+export async function getObject(
+  key: string,
+  range?: string,
+): Promise<{ body: Readable; contentType: string | undefined; size: number | undefined; contentRange?: string | undefined }> {
   const { s3, bucket } = getClient();
-  const out = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  const out = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, ...(range ? { Range: range } : {}) }));
   if (!out.Body) throw new AppError(404, 'NOT_FOUND', 'Photo not found');
-  return { body: out.Body as Readable, contentType: out.ContentType, size: out.ContentLength };
+  return { body: out.Body as Readable, contentType: out.ContentType, size: out.ContentLength, contentRange: out.ContentRange };
 }
 
 /** Best effort: a file left behind costs a little storage, never a failed request. */

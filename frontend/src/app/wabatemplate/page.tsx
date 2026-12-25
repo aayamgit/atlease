@@ -373,7 +373,8 @@ export default function WabaTemplatePage() {
       <header className="bg-[#1F2266] text-white">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-4 sm:px-6">
           <AdminBrand />
-          <Link href={ADMIN_PATH} className="ml-auto rounded-lg border border-white/30 px-3 py-1.5 text-sm hover:bg-white/10">Back to admin</Link>
+          <Link href="/wachat" className="ml-auto rounded-lg border border-white/30 px-3 py-1.5 text-sm hover:bg-white/10">WhatsApp chat</Link>
+          <Link href={ADMIN_PATH} className="rounded-lg border border-white/30 px-3 py-1.5 text-sm hover:bg-white/10">Back to admin</Link>
         </div>
       </header>
 

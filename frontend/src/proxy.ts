@@ -17,9 +17,10 @@ export function proxy(request: NextRequest) {
     return signedIn ? NextResponse.next() : NextResponse.redirect(new URL(ADMIN_LOGIN_PATH, request.url));
   }
 
-  // WhatsApp template page: super admin only. Without the admin session it looks like no page is
+  // WhatsApp template and chat pages: super admin only. Without the admin session it looks like no page is
   // there, so the address does not lead anyone to the admin panel.
-  if (pathname === '/wabatemplate' || pathname.startsWith('/wabatemplate/')) {
+  const adminOnly = ['/wabatemplate', '/wachat'];
+  if (adminOnly.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return request.cookies.has(ADMIN_SESSION_COOKIE) ? NextResponse.next() : new NextResponse('Not found', { status: 404 });
   }
 
@@ -30,4 +31,4 @@ export function proxy(request: NextRequest) {
 }
 
 // Next.js needs literal strings here: keep '/pubhhpv4fw' in step with ADMIN_PATH.
-export const config = { matcher: ['/dashboard/:path*', '/login', '/pubhhpv4fw', '/pubhhpv4fw/:path*', '/wabatemplate', '/wabatemplate/:path*'] };
+export const config = { matcher: ['/dashboard/:path*', '/login', '/pubhhpv4fw', '/pubhhpv4fw/:path*', '/wabatemplate', '/wabatemplate/:path*', '/wachat', '/wachat/:path*'] };

@@ -64,6 +64,7 @@ export default function OrganizationsPage() {
         <div className="mx-auto flex max-w-7xl items-center px-4 py-4 sm:px-6">
           <AdminBrand />
           <div className="ml-auto flex items-center gap-2">
+            <Link href="/wachat" className="rounded-lg border border-white/30 px-3 py-1.5 text-sm hover:bg-white/10">WhatsApp chat</Link>
             <Link href="/wabatemplate" className="rounded-lg border border-white/30 px-3 py-1.5 text-sm hover:bg-white/10">WhatsApp templates</Link>
             <LogoutButton endpoint={`${ADMIN_API}/auth/logout`} afterLogout={ADMIN_LOGIN_PATH} />
           </div>

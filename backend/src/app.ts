@@ -17,6 +17,7 @@ import { platformGatewayRouter } from './modules/gateway/platform-gateway.routes
 import { platformStaffRouter } from './modules/platform/platform-staff.routes';
 import { platformTransactionsRouter } from './modules/platform/platform-transactions.routes';
 import { platformWhatsappRouter } from './modules/platform/platform-whatsapp.routes';
+import { platformWhatsappInboxRouter, whatsappFilesRouter, whatsappWebhookRouter } from './modules/whatsapp-inbox/inbox.routes';
 import { hostelsRouter } from './modules/hostels/hostels.routes';
 import { organizationRouter } from './modules/organization/organization.routes';
 import { platformRouter } from './modules/platform/platform.routes';
@@ -38,6 +39,7 @@ function v1Router(): Router {
   v1.use('/platform/organizations/:orgId/payment-gateways', platformGatewayRouter);
   v1.use('/platform/organizations/:orgId/staff', platformStaffRouter);
   v1.use('/platform/organizations/:orgId/hostels/:hostelId/transactions', platformTransactionsRouter);
+  v1.use('/platform/whatsapp/inbox', platformWhatsappInboxRouter);
   v1.use('/platform/whatsapp', platformWhatsappRouter);
   v1.use('/platform', platformRouter);
   // No login: a tenant opens their admission link from an SMS. The link's secret is the key.
@@ -81,10 +83,14 @@ export function createApp(): express.Express {
     }),
   );
   app.use(helmet());
+  // WhatsApp chat files: the browser loads and uploads them here on signed links, from the
+  // website's origin and with raw bodies, so this comes before the global CORS and JSON parser.
+  app.use('/v1/public/whatsapp', whatsappFilesRouter);
   // The mobile app and the web apps' servers do not need CORS. Only listed browser origins get it.
   app.use(cors({ origin: env.CORS_ORIGINS.length > 0 ? env.CORS_ORIGINS : false }));
   // Webhooks need the exact raw body to check signatures, so they come before the JSON parser.
   app.use('/v1/webhooks/cashfree', cashfreeWebhookRouter);
+  app.use('/v1/webhooks/whatsapp', whatsappWebhookRouter);
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/health', (_req, res) => {
