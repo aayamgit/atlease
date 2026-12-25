@@ -19,6 +19,15 @@ const smsText = z
   .transform((s) => s.trim().replace(/^(["'])([\s\S]*)\1$/, '$2').trim())
   .optional();
 
+/**
+ * A token or id. Pasting into a hosting dashboard can bring quotes, spaces or a line break along,
+ * which breaks the Authorization header; none of these values can contain them, so they go.
+ */
+const tokenValue = z
+  .string()
+  .transform((s) => s.replace(/\s+/g, '').replace(/^["'\u2018\u2019\u201C\u201D]+|["'\u2018\u2019\u201C\u201D]+$/g, '') || undefined)
+  .optional();
+
 const csv = z
   .string()
   .default('')
@@ -84,18 +93,18 @@ const schema = z
     /** WhatsApp Business messages through wa0.in (Aayam). Off unless the URL and key are set. */
     WHATSAPP_API_URL: z.url().optional(),
     WHATSAPP_API_KEY: z.string().optional(),
-    WHATSAPP_WABA_ID: z.string().optional(),
+    WHATSAPP_WABA_ID: tokenValue,
     /** Meta WhatsApp Cloud API (graph.facebook.com): access token, sending number's id and Graph version. Used by the admin's template page. */
-    WHATSAPP_META_TOKEN: z.string().optional(),
-    WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
-    WHATSAPP_API_VERSION: z.string().default('v25.0'),
+    WHATSAPP_META_TOKEN: tokenValue,
+    WHATSAPP_PHONE_NUMBER_ID: tokenValue,
+    WHATSAPP_API_VERSION: tokenValue.transform((v) => v ?? 'v25.0'),
     /**
      * Live chat on the same Meta number. The app secret (Meta app -> App settings -> Basic) checks
      * each webhook's X-Hub-Signature-256; without it every webhook is refused. The verify token is
      * any long random string, typed again in Meta's webhook setup.
      */
-    WHATSAPP_APP_SECRET: z.string().optional().or(z.literal('').transform(() => undefined)),
-    WHATSAPP_VERIFY_TOKEN: z.string().optional().or(z.literal('').transform(() => undefined)),
+    WHATSAPP_APP_SECRET: tokenValue,
+    WHATSAPP_VERIFY_TOKEN: tokenValue,
     /** Approved template names. The form link one: body {{1}} name, {{2}} hostel; URL button {{1}} = link code. */
     WHATSAPP_FORM_TEMPLATE: z.string().default('admission_form_link'),
     /** Rent reminder: body {{1}} name, {{2}} hostel, {{3}} month, {{4}} amount; URL button {{1}} = pay link code. */

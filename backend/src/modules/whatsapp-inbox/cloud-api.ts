@@ -19,6 +19,16 @@ export function validWebhookSignature(rawBody: Buffer, header: string | undefine
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/**
+ * A short reason for a request that never got an answer, such as ENOTFOUND or TimeoutError. Only
+ * codes and names: the message of a bad header would quote the token.
+ */
+function failureCode(err: unknown): string {
+  const e = err as { name?: string; code?: string; cause?: { code?: string; name?: string } } | null;
+  const code = e?.cause?.code || e?.code || e?.cause?.name || e?.name || 'unknown';
+  return /^[A-Za-z_]{2,40}$/.test(code) ? code : 'unknown';
+}
+
 type GraphResult = { ok: true; data: any } | { ok: false; status: number; error: string };
 
 async function graph(path: string, init: { method?: string; json?: object; form?: FormData } = {}): Promise<GraphResult> {
@@ -42,7 +52,7 @@ async function graph(path: string, init: { method?: string; json?: object; form?
     return { ok: true, data };
   } catch (err) {
     logger.error({ err }, 'WhatsApp Cloud API request failed');
-    return { ok: false, status: 0, error: 'Could not reach WhatsApp. Please try again.' };
+    return { ok: false, status: 0, error: `Could not reach WhatsApp (${failureCode(err)}). Please try again.` };
   }
 }
 
