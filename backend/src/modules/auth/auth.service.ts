@@ -23,6 +23,7 @@ import { idOf, isDuplicateKeyError, isObjectIdString } from '../../lib/ids';
 import { signAccessToken } from '../../lib/jwt';
 import { AuditLog, DeviceToken, Membership, Organization, Session, User, type SessionDoc, type UserDoc } from '../../models/identity';
 import { Hostel } from '../../models/property';
+import { Student } from '../../models/residents';
 import { freeHostelCode } from '../hostels/hostel-code';
 import { syncStaffMemberCodes } from '../members/member-codes';
 import { createOwnedBusiness } from '../organization/organization.service';
@@ -85,11 +86,31 @@ function pickDefaultMembership(memberships: MembershipDTO[], preferredId: string
   return memberships.find((m) => m.role === 'owner')?.id ?? memberships[0]?.id ?? null;
 }
 
+/**
+ * A tenant normally gets their login when the hostel admits them. One who deleted the account while
+ * still living there and now proves the number again gets the tenant pages back.
+ */
+async function linkLivingTenant(user: UserDoc): Promise<void> {
+  const students = await Student.find({ phone: user.phone, status: { $in: ['reserved', 'active', 'on_leave', 'notice'] } })
+    .select('organizationId hostelId')
+    .lean();
+  for (const s of students) {
+    await Student.updateOne({ _id: s._id }, { $set: { userId: user._id } });
+    await Membership.updateOne(
+      { organizationId: s.organizationId, userId: user._id, role: 'student' },
+      { $set: { status: 'active', studentId: s._id, hostelAccess: 'selected', hostelIds: s.hostelId ? [s.hostelId] : [] } },
+      { upsert: true },
+    );
+  }
+}
+
 async function findOrCreateUser(phone: string) {
   const existing = await User.findOne({ phone });
   if (existing) return { user: existing, isNew: false };
   try {
-    return { user: await User.create({ phone }), isNew: true };
+    const user = await User.create({ phone });
+    await linkLivingTenant(user);
+    return { user, isNew: true };
   } catch (err) {
     // Two logins for a new number at the same moment: use the one that won.
     if (!isDuplicateKeyError(err)) throw err;
@@ -116,7 +137,11 @@ async function accessTokenForSession(session: SessionDoc): Promise<string> {
 
 /** Opens a session on a new device for a user who has just proved who they are. */
 async function issueLogin(user: UserDoc, device: DeviceInfo | undefined, meta: RequestMeta, isNewUser: boolean): Promise<LoginResponseDTO> {
-  if (user.status !== 'active') throw forbidden('This account is disabled', 'ACCOUNT_DISABLED');
+  if (user.status !== 'active') {
+    throw user.deletedAt
+      ? forbidden('This account was deleted by its owner. To get it back within 30 days, contact atLease support.', 'ACCOUNT_DELETED')
+      : forbidden('This account is disabled', 'ACCOUNT_DISABLED');
+  }
   const memberships = await listMembershipDTOs(user._id);
   const activeMembershipId = pickDefaultMembership(
     memberships,

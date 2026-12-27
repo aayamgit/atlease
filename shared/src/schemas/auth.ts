@@ -75,6 +75,11 @@ export const updateProfileSchema = z
   .object({ name: nameSchema.optional(), email: emailSchema.optional() })
   .refine((v) => v.name !== undefined || v.email !== undefined, { message: 'Nothing to update' });
 
+/** Typed by hand, so an account is never deleted by one wrong tap. */
+export const deleteAccountSchema = z.object({
+  confirm: z.string().trim().toUpperCase().refine((v) => v === 'DELETE', { message: 'Type DELETE to confirm' }),
+});
+
 export const createOrganizationSchema = z.object({
   name: z.string().trim().min(2, 'Name is too short').max(120),
   ownerName: nameSchema,

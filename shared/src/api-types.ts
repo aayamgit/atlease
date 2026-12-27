@@ -561,6 +561,11 @@ export interface PlatformStatsDTO {
   users: number;
 }
 
+export interface DeleteAccountDTO {
+  /** Set when a hostel owner closed the business: its data is deleted by this date ("YYYY-MM-DD"). */
+  dataDeletedBy: string | null;
+}
+
 export interface PlatformOrgListItemDTO {
   id: string;
   name: string;
@@ -588,6 +593,8 @@ export interface PlatformTenantDTO extends Pick<StudentListItemDTO, 'id' | 'name
 }
 
 export interface PlatformOrgDetailDTO extends PlatformOrgListItemDTO {
+  /** The owner deleted the account in the app: remove the business's data by this date. */
+  dataDeleteBy: string | null;
   email: string | null;
   city: string | null;
   notes: string | null;

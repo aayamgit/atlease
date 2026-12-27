@@ -1,6 +1,7 @@
 import { formatPhone, ROLE_LABELS } from '@atlease/shared';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
+import { DeleteAccount } from '@/components/delete-account';
 import { AppText, Badge, Button, Card, Screen } from '@/components/ui';
 import { API_URL, APP_VERSION } from '@/lib/config';
 import { confirmAction } from '@/lib/confirm';
@@ -40,6 +41,7 @@ export default function AccountScreen({ children }: { children?: ReactNode }) {
       ) : null}
       {children}
       <Button title="Log out" variant="danger" onPress={onLogout} />
+      <DeleteAccount />
       <AppText variant="caption" color="textSecondary">
         Atlease v{APP_VERSION}
         {__DEV__ ? ` · API ${API_URL}` : ''}

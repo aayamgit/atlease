@@ -93,6 +93,12 @@ function OwnerCard({ org, reload, gateways }: { org: Org; reload: () => void; ga
         </div>
       </div>
 
+      {org.dataDeleteBy && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+          The owner deleted this account in the app. Remove its data by <b>{shortDate(org.dataDeleteBy)}</b>. Reactivate brings the business and the owner’s login back.
+        </p>
+      )}
+
       <dl className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-4">
         <Info label="Mobile">{org.owner ? <a className="underline-offset-4 hover:underline" href={`tel:${org.owner.phone}`}>{formatPhone(org.owner.phone)}</a> : '—'}</Info>
         <Info label="Email">{org.email ?? '—'}</Info>
@@ -107,7 +113,7 @@ function OwnerCard({ org, reload, gateways }: { org: Org; reload: () => void; ga
       </dl>
 
       <div className="flex flex-wrap gap-2">
-        {org.status === 'suspended' ? (
+        {org.status === 'suspended' || org.status === 'cancelled' ? (
           <button className={`${button} border-emerald-300 text-emerald-800 hover:bg-emerald-50`} disabled={busy} onClick={() => void update({ status: 'active' })}>
             Reactivate
           </button>

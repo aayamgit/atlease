@@ -22,6 +22,8 @@ const userSchema = new Schema(
     lockedUntil: { type: Date },
     /** Who they said they are when they signed up. Access still comes only from memberships. */
     signupAs: { type: String, enum: SIGNUP_ACCOUNT_TYPES },
+    /** They deleted their account in the app. An owner's can still be brought back (see Organization). */
+    deletedAt: { type: Date },
   },
   { timestamps: true },
 );
@@ -40,6 +42,8 @@ const organizationSchema = new Schema(
     trialEndsAt: { type: Date },
     email: { type: String },
     city: { type: String },
+    /** The owner deleted the account: closed at once, data removed by the platform team within 30 days. */
+    deletionRequestedAt: { type: Date },
     /** Internal notes written by the platform team. */
     notes: { type: String },
   },

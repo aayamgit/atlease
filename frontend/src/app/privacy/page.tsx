@@ -123,7 +123,8 @@ export default function PrivacyPage() {
             'You can see and correct your details in the app, or ask your hostel to correct them.',
             'You can ask for a copy of your information.',
             <>
-              To delete your account and data, email <b>{LEGAL.email}</b> from any address with the subject “Delete my account” and your registered
+              To delete your account, open the app, go to <b>My profile</b> (or Account) and tap <b>Delete account</b>. Your login is closed at once. A
+              hostel owner’s business data is deleted within 30 days. You can also email <b>{LEGAL.email}</b> from any address with the subject “Delete my account” and your registered
               mobile number. We confirm by OTP and complete the deletion within 30 days. Hostel owners can also ask us to delete their whole hostel
               account.
             </>,

@@ -1,4 +1,5 @@
 import {
+  deleteAccountSchema,
   logoutSchema,
   otpRequestSchema,
   type PhoneStatusDTO,
@@ -32,6 +33,7 @@ import {
   switchMembership,
   toUserDTO,
 } from './auth.service';
+import { deleteAccount } from './delete-account';
 import { requestOtp } from './otp.service';
 
 const limiter = (limit: number, windowMinutes: number) =>
@@ -124,7 +126,13 @@ meRouter.patch('/', async (req, res) => {
   res.json({ data: toUserDTO(user) });
 });
 
-/** Registers this device's Firebase Cloud Messaging token. */
+/** Deletes the caller's account. App stores require this inside the app. */
+meRouter.post('/delete-account', limiter(5, 15), async (req, res) => {
+  parse(deleteAccountSchema, req.body);
+  res.json({ data: await deleteAccount(req) });
+});
+
+/** Registers this device's push token (Firebase's on Android, Apple's on iPhone). */
 meRouter.post('/push-tokens', async (req, res) => {
   const { token, platform } = parse(pushTokenSchema, req.body);
   const auth = getAuth(req);

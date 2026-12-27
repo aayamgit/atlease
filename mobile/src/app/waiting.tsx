@@ -1,6 +1,7 @@
 import { formatPhone, SIGNUP_ACCOUNT_TYPE_LABELS } from '@atlease/shared';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { DeleteAccount } from '@/components/delete-account';
 import { AppText, Button, Card, Screen } from '@/components/ui';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -42,6 +43,7 @@ export default function WaitingScreen() {
         <Button title="Set up my hostel" variant="secondary" onPress={() => router.push('/onboarding')} />
       </Card>
       <Button title="Log out" variant="ghost" onPress={() => void logout()} />
+      <DeleteAccount />
     </Screen>
   );
 }

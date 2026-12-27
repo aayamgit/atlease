@@ -25,6 +25,7 @@ import { storage } from '../../lib/storage';
 import { Payment } from '../../models/finance';
 import { Bed, Hostel, Room } from '../../models/property';
 import { BedAllocation, Stay, Student } from '../../models/residents';
+import { dataDeletedBy, restoreOwner } from '../auth/delete-account';
 import { buildListContext } from '../students/students.service';
 import { toStudentDetailDTO } from '../students/students.dto';
 import { getGatewayConfig, removeGatewayConfig, saveGatewayConfig } from '../gateway/gateway.service';
@@ -123,6 +124,7 @@ async function getOrgDetail(orgId: string): Promise<PlatformOrgDetailDTO> {
     email: org.email ?? null,
     city: org.city ?? null,
     notes: org.notes ?? null,
+    dataDeleteBy: org.deletionRequestedAt ? dataDeletedBy(org.deletionRequestedAt) : null,
     staffCount,
     hostels: hostels.map((h) => ({
       id: idOf(h._id),
@@ -306,6 +308,8 @@ platformRouter.patch('/organizations/:orgId', async (req, res) => {
   if (input.trialEndsAt) update.trialEndsAt = new Date(`${input.trialEndsAt}T23:59:59+05:30`);
   const org = await Organization.findByIdAndUpdate(orgId, { $set: update }, { returnDocument: 'after' }).lean();
   if (!org) throw notFound('Organization');
+  // Opened again after the owner deleted it: the owner can log in again too.
+  if (org.deletionRequestedAt && (input.status === 'active' || input.status === 'trial')) await restoreOwner(org);
   await audit(req, {
     action: 'platform.organization.update',
     entityType: 'Organization',
