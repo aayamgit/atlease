@@ -3,6 +3,7 @@ import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { env } from '../../config/env';
 import { logger } from '../../lib/logger';
 import { DeviceToken } from '../../models/identity';
+import { apnsReady, sendApns } from './apns';
 
 /** FCM error codes meaning the token will never work again. */
 const STALE_TOKEN_CODES = new Set([
@@ -52,17 +53,26 @@ export interface PushResult {
 /** Sends a notification to every registered device of the given users and prunes dead tokens. */
 export async function sendPushToUsers(userIds: string[], message: PushMessage): Promise<PushResult> {
   const client = getMessagingClient();
-  if (!client) return { enabled: false, sent: 0, failed: 0, reachedUserIds: [] };
+  if (!client && !apnsReady()) return { enabled: false, sent: 0, failed: 0, reachedUserIds: [] };
 
-  const devices = await DeviceToken.find({ userId: { $in: userIds } }).select('token userId').lean();
-  const tokens = devices.map((t) => t.token);
+  const devices = await DeviceToken.find({ userId: { $in: userIds } }).select('token userId platform').lean();
+  const tokens = client ? devices.filter((d) => d.platform !== 'ios').map((t) => t.token) : [];
+  const iphones = apnsReady() ? devices.filter((d) => d.platform === 'ios').map((d) => d.token) : [];
   const userOf = new Map(devices.map((t) => [t.token, String(t.userId)]));
   const reached = new Set<string>();
   let sent = 0;
   let failed = 0;
   const stale: string[] = [];
 
-  for (let i = 0; i < tokens.length; i += FCM_BATCH_SIZE) {
+  if (iphones.length > 0) {
+    const apple = await sendApns(iphones, { title: message.title, body: message.body, data: message.data, ttlMs: message.ring ? BELL_TTL_MS : undefined });
+    sent += apple.sent.length;
+    failed += iphones.length - apple.sent.length;
+    apple.sent.forEach((t) => reached.add(userOf.get(t) ?? ''));
+    stale.push(...apple.stale);
+  }
+
+  for (let i = 0; client && i < tokens.length; i += FCM_BATCH_SIZE) {
     const batch = tokens.slice(i, i + FCM_BATCH_SIZE);
     const response = await client.sendEachForMulticast(
       message.ring
@@ -71,14 +81,12 @@ export async function sendPushToUsers(userIds: string[], message: PushMessage): 
             // No "notification" part: Android would show it by itself and skip the app's bell code.
             data: { ...message.data, title: message.title, body: message.body },
             android: { priority: 'high', ttl: BELL_TTL_MS },
-            apns: { headers: { 'apns-priority': '10' }, payload: { aps: { alert: { title: message.title, body: message.body }, sound: 'default' } } },
           }
         : {
             tokens: batch,
             notification: { title: message.title, body: message.body },
             ...(message.data ? { data: message.data } : {}),
             android: { priority: 'high' },
-            apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } },
           },
     );
     sent += response.successCount;

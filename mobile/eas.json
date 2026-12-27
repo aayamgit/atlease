@@ -18,7 +18,10 @@
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://atlease-app-y9ujf.ondigitalocean.app"
+      }
     }
   },
   "submit": {

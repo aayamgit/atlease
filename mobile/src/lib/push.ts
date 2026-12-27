@@ -1,6 +1,6 @@
 /**
- * Push notifications: after login the phone asks for permission and sends its Firebase token to
- * the server, which then pushes payments, complaints and reminders to it. Tapping a notification
+ * Push notifications: after login the phone asks for permission and sends its token (Firebase's
+ * on Android, Apple's on iPhone) to the server, which then pushes payments, complaints and reminders to it. Tapping a notification
  * opens what it is about. App builds without the native module (older dev builds) skip all this.
  */
 import type * as NotificationsModule from 'expo-notifications';

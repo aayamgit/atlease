@@ -128,6 +128,12 @@ const schema = z
 
     /** Firebase service account JSON, base64 encoded. Push notifications are off without it. */
     FIREBASE_SERVICE_ACCOUNT_BASE64: z.string().optional(),
+    /** iPhone notifications go straight to Apple: the .p8 key file in base64, its Key ID and the Team ID. */
+    APNS_KEY_BASE64: tokenValue,
+    APNS_KEY_ID: tokenValue,
+    APNS_TEAM_ID: tokenValue,
+    /** The iPhone app's bundle id. */
+    APNS_TOPIC: tokenValue.transform((v) => v ?? 'com.atlease.app'),
 
     /**
      * Photo storage: AWS S3 or any S3-compatible service (DigitalOcean Spaces). Photo upload is

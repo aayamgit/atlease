@@ -10,8 +10,9 @@
     "ios": {
       "bundleIdentifier": "com.atlease.app",
       "icon": "./assets/images/icon.png",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "LSApplicationQueriesSchemes": [
           "bhim",
           "paytmmp",
@@ -57,6 +58,14 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "atLease uses the camera to take photos of your hostel, rooms, and tenant or staff ID documents.",
+          "photosPermission": "atLease opens your photos so you can choose pictures of your hostel, rooms, and tenant or staff ID documents.",
+          "microphonePermission": "atLease only takes photos and does not record sound."
+        }
+      ],
       [
         "expo-notifications",
         {
