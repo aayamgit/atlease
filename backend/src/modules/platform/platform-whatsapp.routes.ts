@@ -12,6 +12,7 @@ import { metaGraph, metaIds } from '../notifications/meta-graph';
  * Mounted at /v1/platform/whatsapp.
  *   GET    /templates          every template with its review status
  *   POST   /templates          send a new template to Meta for review
+ *   PUT    /templates/:id      change an existing template's text; Meta reviews it again
  *   DELETE /templates?name=    delete a template (every language of that name)
  *   POST   /test               send an approved template to one number
  */
@@ -79,6 +80,30 @@ const createSchema = z
     });
   });
 
+/** The template as Meta wants it. */
+function componentsOf(t: z.infer<typeof createSchema>) {
+  const components: Record<string, unknown>[] = [];
+  if (t.header) components.push({ type: 'HEADER', format: 'TEXT', text: t.header });
+  components.push({
+    type: 'BODY',
+    text: t.body,
+    ...(t.bodyExamples.length > 0 && { example: { body_text: [t.bodyExamples] } }),
+  });
+  if (t.footer) components.push({ type: 'FOOTER', text: t.footer });
+  if (t.buttons.length > 0) {
+    components.push({
+      type: 'BUTTONS',
+      buttons: t.buttons.map((b) => {
+        if (b.type === 'QUICK_REPLY') return { type: 'QUICK_REPLY', text: b.text };
+        if (b.type === 'PHONE_NUMBER') return { type: 'PHONE_NUMBER', text: b.text, phone_number: b.phone };
+        const dynamic = b.url.includes('{{1}}');
+        return { type: 'URL', text: b.text, url: b.url, ...(dynamic && { example: [b.url.replace('{{1}}', b.example ?? '')] }) };
+      }),
+    });
+  }
+  return components;
+}
+
 platformWhatsappRouter.get('/templates', async (_req, res) => {
   const { wabaId } = metaIds();
   const out: MetaTemplate[] = [];
@@ -108,31 +133,31 @@ platformWhatsappRouter.get('/templates', async (_req, res) => {
 platformWhatsappRouter.post('/templates', async (req, res) => {
   const { wabaId } = metaIds();
   const t = parse(createSchema, req.body);
-  const components: Record<string, unknown>[] = [];
-  if (t.header) components.push({ type: 'HEADER', format: 'TEXT', text: t.header });
-  components.push({
-    type: 'BODY',
-    text: t.body,
-    ...(t.bodyExamples.length > 0 && { example: { body_text: [t.bodyExamples] } }),
-  });
-  if (t.footer) components.push({ type: 'FOOTER', text: t.footer });
-  if (t.buttons.length > 0) {
-    components.push({
-      type: 'BUTTONS',
-      buttons: t.buttons.map((b) => {
-        if (b.type === 'QUICK_REPLY') return { type: 'QUICK_REPLY', text: b.text };
-        if (b.type === 'PHONE_NUMBER') return { type: 'PHONE_NUMBER', text: b.text, phone_number: b.phone };
-        const dynamic = b.url.includes('{{1}}');
-        return { type: 'URL', text: b.text, url: b.url, ...(dynamic && { example: [b.url.replace('{{1}}', b.example ?? '')] }) };
-      }),
-    });
-  }
+  const components = componentsOf(t);
   const created = await metaGraph<{ id: string; status: string; category: string }>(`${wabaId}/message_templates`, {
     method: 'POST',
     body: { name: t.name, language: t.language, category: t.category, parameter_format: 'POSITIONAL', components },
   });
   await audit(req, { action: 'whatsapp_template.create', entityType: 'WhatsAppTemplate', entityId: created.id, meta: { name: t.name, language: t.language } });
   res.status(201).json({ data: created });
+});
+
+/** Meta lets only these be edited; one in review has to be decided first. */
+const EDITABLE = ['APPROVED', 'REJECTED', 'PAUSED'];
+
+platformWhatsappRouter.put('/templates/:id', async (req, res) => {
+  const { wabaId } = metaIds();
+  const t = parse(createSchema, req.body);
+  // The id must be a template of our own account; name and language never change.
+  const found = await metaGraph<{ data: MetaTemplate[] }>(
+    `${wabaId}/message_templates?${new URLSearchParams({ name: t.name, fields: 'id,name,language,status,category', limit: '100' }).toString()}`,
+  );
+  const current = found.data.find((x) => x.id === req.params.id && x.name === t.name && x.language === t.language);
+  if (!current) throw notFound('Template');
+  if (!EDITABLE.includes(current.status)) throw badRequest(`This template is ${current.status.toLowerCase()}. It cannot be edited now.`);
+  await metaGraph(current.id, { method: 'POST', body: { components: componentsOf(t) } });
+  await audit(req, { action: 'whatsapp_template.edit', entityType: 'WhatsAppTemplate', entityId: current.id, meta: { name: t.name, language: t.language } });
+  res.json({ data: { id: current.id } });
 });
 
 platformWhatsappRouter.delete('/templates', async (req, res) => {

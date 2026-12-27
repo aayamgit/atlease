@@ -6,89 +6,17 @@ import { AdminBrand } from '../qwerty/brand';
 import { adminApi as api } from '@/lib/admin-client';
 import { ADMIN_PATH } from '@/lib/admin-path';
 import { useApi } from '@/lib/client';
+import { saveDraft, useDraft } from './draft';
+import { input, Preview, TemplateForm } from './template-form';
+import { bodyOf, canEdit, EMPTY, fitsForm, hasLinkVariable, languageName, partOf, sendPayload, toForm, variablesOf, type Form, type Template } from './templates';
 
 /**
- * Super admin: make WhatsApp templates and send them to Meta for review, see their status, test
- * an approved one on a phone, delete one. Talks to /v1/platform/whatsapp on the API.
+ * Super admin: every WhatsApp template on Meta in a table, with view, test, code, copy, edit and
+ * delete. Creating and editing open on their own screen. Talks to /v1/platform/whatsapp on the API.
  */
 
-type Button =
-  | { type: 'URL'; text: string; url: string; example?: string }
-  | { type: 'QUICK_REPLY'; text: string }
-  | { type: 'PHONE_NUMBER'; text: string; phone: string };
-
-type Form = {
-  name: string;
-  language: string;
-  category: 'UTILITY' | 'MARKETING';
-  header: string;
-  body: string;
-  bodyExamples: string[];
-  footer: string;
-  buttons: Button[];
-};
-
-type MetaComponent = {
-  type: string;
-  format?: string;
-  text?: string;
-  buttons?: { type: string; text?: string; url?: string; phone_number?: string }[];
-};
-type Template = {
-  id: string;
-  name: string;
-  language: string;
-  status: string;
-  category: string;
-  rejectedReason: string | null;
-  components: MetaComponent[];
-};
-
-const EMPTY: Form = { name: '', language: 'en', category: 'UTILITY', header: '', body: '', bodyExamples: [], footer: '', buttons: [] };
-const SITE = 'https://www.atlease.co.in';
-
-/** The three templates the Atlease app sends. Same names and variable order as the API code. */
-const PRESETS: { label: string; form: Form }[] = [
-  {
-    label: 'Admission form link',
-    form: {
-      ...EMPTY,
-      name: 'admission_form_link',
-      body: 'Hi {{1}}, your bed at {{2}} is reserved. Please fill your admission form using the button below to complete your joining.',
-      bodyExamples: ['Ravi', 'Atlease PG'],
-      buttons: [{ type: 'URL', text: 'Fill admission form', url: `${SITE}/join/{{1}}`, example: 'abc123xyz' }],
-    },
-  },
-  {
-    label: 'Rent reminder',
-    form: {
-      ...EMPTY,
-      name: 'payment_reminder',
-      body: 'Hello {{1}}, this is a reminder from {{2}}. Your rent for {{3}} of Rs {{4}} is due. Please pay using the button below. Ignore this message if you have already paid.',
-      bodyExamples: ['Ravi', 'Atlease PG', 'January 2027', '6,000'],
-      buttons: [{ type: 'URL', text: 'Pay rent', url: `${SITE}/pay/{{1}}`, example: 'abc123xyz' }],
-    },
-  },
-  {
-    label: 'Payment received',
-    form: {
-      ...EMPTY,
-      name: 'paymnt_cofrm',
-      body: 'Hi {{1}}, we have received your payment at {{2}}.\n\nAmount: Rs {{3}}\nFor: {{4}}\nReceipt no: {{5}}\n\nTap the button below to download your receipt. Thank you!',
-      bodyExamples: ['Ravi', 'Atlease PG', '6,000', 'January 2027', 'RCP-0001'],
-      buttons: [{ type: 'URL', text: 'Download receipt', url: `${SITE}/r/{{1}}`, example: 'Ab12Cd34Ef56Gh78' }],
-    },
-  },
-];
-
-const variablesOf = (text: string) => [...new Set([...text.matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
-const fill = (text: string, values: string[]) => text.replace(/\{\{\s*(\d+)\s*\}\}/g, (all, n) => values[Number(n) - 1] || all);
-
-const input = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-600';
-const label = 'mb-1 block text-xs font-semibold text-slate-600';
-
 const STATUS_STYLE: Record<string, string> = {
-  APPROVED: 'bg-emerald-100 text-emerald-800',
+  APPROVED: 'bg-emerald-700 text-white',
   PENDING: 'bg-amber-100 text-amber-800',
   IN_APPEAL: 'bg-amber-100 text-amber-800',
   REJECTED: 'bg-red-100 text-red-800',
@@ -96,183 +24,59 @@ const STATUS_STYLE: Record<string, string> = {
   DISABLED: 'bg-slate-200 text-slate-700',
 };
 
-function Preview({ form }: { form: Form }) {
+/** Line icons, 24x24. */
+const ICONS = {
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm10 2-4.3-4.3',
+  plus: 'M12 5v14M5 12h14',
+  filter: 'M3 5h18l-7 8v6l-4 2v-8L3 5Z',
+  refresh: 'M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4v5.5h5.5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 20v-5.5h-5.5',
+  view: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  send: 'M21 3 3 10.5l7 3.5 3.5 7L21 3ZM10 14 21 3',
+  code: 'm8 6-6 6 6 6m8-12 6 6-6 6',
+  copy: 'M9 9h11v11H9V9ZM5 15H4V4h11v1',
+  edit: 'M11 5H4v15h15v-7M18.5 3.5a2.1 2.1 0 0 1 3 3L12 16l-4 1 1-4 9.5-9.5Z',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6m4-6v6',
+  text: 'M6 3h8l5 5v13H6V3Zm8 0v5h5M9 13h7m-7 4h7',
+  media: 'M3 5h18v14H3V5Zm0 11 5-5 4 4 3-3 6 6M15.5 9.5h.01',
+} as const;
+
+function Icon({ name, className = 'size-5' }: { name: keyof typeof ICONS; className?: string }) {
   return (
-    <div className="rounded-2xl bg-[#E5DDD5] p-4">
-      <div className="max-w-sm rounded-lg rounded-tl-none bg-white p-3 text-sm shadow-sm">
-        {form.header && <p className="mb-1 font-bold">{form.header}</p>}
-        <p className="whitespace-pre-wrap">{form.body ? fill(form.body, form.bodyExamples) : <span className="text-slate-400">Message text will show here</span>}</p>
-        {form.footer && <p className="mt-1 text-xs text-slate-500">{form.footer}</p>}
-        {form.buttons.length > 0 && (
-          <div className="mt-2 divide-y divide-slate-100 border-t border-slate-100">
-            {form.buttons.map((b, i) => (
-              <p key={i} className="py-2 text-center font-medium text-sky-600">
-                {b.type === 'URL' ? '↗ ' : b.type === 'PHONE_NUMBER' ? '✆ ' : '↩ '}
-                {b.text || 'Button'}
-              </p>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
   );
 }
 
-function TemplateForm({ form, setForm, onCreated }: { form: Form; setForm: (f: Form) => void; onCreated: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const vars = variablesOf(form.body);
-
-  const setBody = (body: string) => {
-    const count = variablesOf(body).length;
-    setForm({ ...form, body, bodyExamples: Array.from({ length: count }, (_, i) => form.bodyExamples[i] ?? '') });
-  };
-  const setButton = (i: number, b: Button) => setForm({ ...form, buttons: form.buttons.map((x, j) => (j === i ? b : x)) });
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setMessage(null);
-    try {
-      const created = await api.post<{ status: string }>('/v1/platform/whatsapp/templates', {
-        ...form,
-        header: form.header || undefined,
-        footer: form.footer || undefined,
-      });
-      setMessage({ ok: true, text: `Sent to Meta. Status: ${created.status}. Approval usually takes a few minutes.` });
-      onCreated();
-    } catch (err) {
-      setMessage({ ok: false, text: (err as Error).message });
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function RowAction({ icon, name, onClick, disabled, why }: { icon: keyof typeof ICONS; name: string; onClick: () => void; disabled?: boolean; why?: string }) {
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-lg font-bold">New template</h2>
-        {PRESETS.map((p) => (
-          <button key={p.label} type="button" onClick={() => { setForm(p.form); setMessage(null); }}
-            className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
-            {p.label}
-          </button>
-        ))}
-        <button type="button" onClick={() => { setForm(EMPTY); setMessage(null); }} className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold hover:bg-slate-50">
-          Clear
-        </button>
+    <button type="button" onClick={onClick} disabled={disabled} aria-label={name} title={disabled && why ? why : name}
+      className="rounded p-2 text-slate-600 enabled:hover:bg-slate-200 enabled:hover:text-slate-900 disabled:opacity-30">
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+const openModal = (el: HTMLDialogElement | null) => {
+  if (el && !el.open) el.showModal();
+};
+
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <dialog ref={openModal} onClose={onClose} aria-label={title}
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg bg-white p-0 text-[#16194A] shadow-xl backdrop:bg-black/50">
+      <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+        <h2 className="mr-auto font-bold wrap-anywhere">{title}</h2>
+        <button type="button" onClick={onClose} className="rounded border border-slate-300 px-3 py-1 text-sm font-semibold hover:bg-slate-50">Close</button>
       </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="sm:col-span-3">
-          <label className={label} htmlFor="t-name">Name (small letters, numbers, _)</label>
-          <input id="t-name" className={input} required value={form.name} placeholder="payment_reminder"
-            onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} />
-        </div>
-        <div>
-          <label className={label} htmlFor="t-cat">Category</label>
-          <select id="t-cat" className={input} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as Form['category'] })}>
-            <option value="UTILITY">Utility (rent, receipts, forms)</option>
-            <option value="MARKETING">Marketing (offers)</option>
-          </select>
-        </div>
-        <div>
-          <label className={label} htmlFor="t-lang">Language</label>
-          <select id="t-lang" className={input} value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })}>
-            <option value="en">English (en)</option>
-            <option value="en_US">English US (en_US)</option>
-            <option value="hi">Hindi (hi)</option>
-          </select>
-        </div>
-        <div>
-          <label className={label} htmlFor="t-header">Header (optional)</label>
-          <input id="t-header" className={input} maxLength={60} value={form.header} onChange={(e) => setForm({ ...form, header: e.target.value })} />
-        </div>
-      </div>
-
-      <div>
-        <label className={label} htmlFor="t-body">Message text. Use {'{{1}}'}, {'{{2}}'}… for values that change</label>
-        <textarea id="t-body" className={`${input} min-h-32`} required maxLength={1024} value={form.body} onChange={(e) => setBody(e.target.value)}
-          placeholder="Hello {{1}}, your rent of Rs {{2}} is due." />
-        <p className="mt-1 text-right text-xs text-slate-500">{form.body.length}/1024</p>
-      </div>
-
-      {vars.length > 0 && (
-        <div>
-          <p className={label}>Sample values (Meta needs them to review)</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {vars.map((v, i) => (
-              <div key={v} className="flex items-center gap-2">
-                <span className="w-12 shrink-0 text-xs font-mono text-slate-500">{`{{${v}}}`}</span>
-                <input className={input} required value={form.bodyExamples[i] ?? ''} aria-label={`Sample for {{${v}}}`}
-                  onChange={(e) => setForm({ ...form, bodyExamples: form.bodyExamples.map((x, j) => (j === i ? e.target.value : x)) })} />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div>
-        <label className={label} htmlFor="t-footer">Footer (optional)</label>
-        <input id="t-footer" className={input} maxLength={60} value={form.footer} onChange={(e) => setForm({ ...form, footer: e.target.value })} />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <p className={`${label} mb-0 mr-auto`}>Buttons</p>
-          {form.buttons.length < 3 && (
-            <>
-              <button type="button" className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
-                onClick={() => setForm({ ...form, buttons: [...form.buttons, { type: 'URL', text: '', url: `${SITE}/`, example: '' }] })}>+ Link</button>
-              <button type="button" className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
-                onClick={() => setForm({ ...form, buttons: [...form.buttons, { type: 'QUICK_REPLY', text: '' }] })}>+ Quick reply</button>
-              <button type="button" className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
-                onClick={() => setForm({ ...form, buttons: [...form.buttons, { type: 'PHONE_NUMBER', text: '', phone: '+91' }] })}>+ Call</button>
-            </>
-          )}
-        </div>
-        {form.buttons.map((b, i) => (
-          <div key={i} className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[8rem_1fr_auto]">
-            <input className={input} required maxLength={25} placeholder="Button text" value={b.text} aria-label="Button text"
-              onChange={(e) => setButton(i, { ...b, text: e.target.value })} />
-            {b.type === 'URL' && (
-              <div className="flex flex-col gap-2">
-                <input className={input} required value={b.url} aria-label="Link" placeholder={`${SITE}/pay/{{1}}`}
-                  onChange={(e) => setButton(i, { ...b, url: e.target.value })} />
-                {b.url.includes('{{') && (
-                  <input className={input} required value={b.example ?? ''} aria-label="Sample for {{1}} in the link" placeholder="Sample for {{1}} in the link, e.g. abc123"
-                    onChange={(e) => setButton(i, { ...b, example: e.target.value })} />
-                )}
-              </div>
-            )}
-            {b.type === 'PHONE_NUMBER' && (
-              <input className={input} required value={b.phone} aria-label="Phone number" onChange={(e) => setButton(i, { ...b, phone: e.target.value })} />
-            )}
-            {b.type === 'QUICK_REPLY' && <span className="self-center text-xs text-slate-500">Quick reply</span>}
-            <button type="button" onClick={() => setForm({ ...form, buttons: form.buttons.filter((_, j) => j !== i) })}
-              className="self-start rounded-lg px-2 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Remove</button>
-          </div>
-        ))}
-        <p className="text-xs text-slate-500">For a link that changes per tenant, end it with {'{{1}}'}, like {SITE}/pay/{'{{1}}'}.</p>
-      </div>
-
-      <div>
-        <p className={label}>Preview</p>
-        <Preview form={form} />
-      </div>
-
-      {message && <p role="status" className={`rounded-lg px-3 py-2 text-sm ${message.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{message.text}</p>}
-      <button disabled={busy} className="rounded-lg bg-[#1F2266] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#2b2f85] disabled:opacity-60">
-        {busy ? 'Sending to Meta…' : 'Submit to Meta for approval'}
-      </button>
-    </form>
+      <div className="p-4">{children}</div>
+    </dialog>
   );
 }
 
 function TestSend({ t }: { t: Template }) {
-  const body = t.components.find((c) => c.type === 'BODY')?.text ?? '';
-  const vars = variablesOf(body);
-  const hasLink = (t.components.find((c) => c.type === 'BUTTONS')?.buttons ?? []).some((b) => b.type === 'URL' && b.url?.includes('{{'));
+  const vars = variablesOf(bodyOf(t));
+  const hasLink = hasLinkVariable(t);
   const [phone, setPhone] = useState('');
   const [params, setParams] = useState<string[]>(vars.map(() => ''));
   const [buttonParam, setButtonParam] = useState('');
@@ -294,7 +98,7 @@ function TestSend({ t }: { t: Template }) {
   }
 
   return (
-    <form onSubmit={send} className="mt-3 flex flex-col gap-2 rounded-xl bg-slate-50 p-3">
+    <form onSubmit={send} className="flex flex-col gap-2">
       <input className={input} required inputMode="tel" placeholder="Mobile number, e.g. 9876543210" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Mobile number" />
       {vars.map((v, i) => (
         <input key={v} className={input} required placeholder={`Value for {{${v}}}`} aria-label={`Value for {{${v}}}`} value={params[i] ?? ''}
@@ -311,94 +115,203 @@ function TestSend({ t }: { t: Template }) {
   );
 }
 
-function TemplateRow({ t, onCopy, onDeleted }: { t: Template; onCopy: (f: Form) => void; onDeleted: () => void }) {
-  const [testing, setTesting] = useState(false);
-  const [error, setError] = useState('');
-  const body = t.components.find((c) => c.type === 'BODY')?.text ?? '';
-
-  function copy() {
-    const header = t.components.find((c) => c.type === 'HEADER' && c.format === 'TEXT')?.text ?? '';
-    const footer = t.components.find((c) => c.type === 'FOOTER')?.text ?? '';
-    const buttons: Button[] = (t.components.find((c) => c.type === 'BUTTONS')?.buttons ?? []).flatMap((b): Button[] => {
-      if (b.type === 'URL') return [{ type: 'URL', text: b.text ?? '', url: b.url ?? '', example: '' }];
-      if (b.type === 'QUICK_REPLY') return [{ type: 'QUICK_REPLY', text: b.text ?? '' }];
-      if (b.type === 'PHONE_NUMBER') return [{ type: 'PHONE_NUMBER', text: b.text ?? '', phone: b.phone_number ?? '' }];
-      return [];
-    });
-    const category = t.category === 'MARKETING' ? 'MARKETING' : 'UTILITY';
-    onCopy({ name: `${t.name}_v2`, language: t.language, category, header, body, bodyExamples: variablesOf(body).map(() => ''), footer, buttons });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  async function remove() {
-    if (!window.confirm(`Delete template "${t.name}" from Meta? Every language of this name goes.`)) return;
-    setError('');
-    try {
-      await api.delete(`/v1/platform/whatsapp/templates?name=${encodeURIComponent(t.name)}`);
-      onDeleted();
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
-
+function CodeView({ t }: { t: Template }) {
+  const code = JSON.stringify(sendPayload(t), null, 2);
+  const [note, setNote] = useState('');
   return (
-    <li className="border-b border-slate-100 p-4 last:border-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto font-mono text-sm font-semibold wrap-anywhere">{t.name}</p>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{t.language}</span>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs capitalize">{t.category.toLowerCase()}</span>
-        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[t.status] ?? 'bg-slate-100'}`}>{t.status}</span>
-      </div>
-      <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-sm text-slate-600">{body}</p>
-      {t.rejectedReason && <p className="mt-1 text-xs font-semibold text-red-700">Rejected: {t.rejectedReason}</p>}
-      {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
-      <div className="mt-2 flex gap-3 text-xs font-semibold">
-        {t.status === 'APPROVED' && (
-          <button onClick={() => setTesting(!testing)} className="text-emerald-700 hover:underline">{testing ? 'Close test' : 'Send test'}</button>
-        )}
-        <button onClick={copy} className="text-indigo-700 hover:underline">Copy to form</button>
-        <button onClick={remove} className="text-red-700 hover:underline">Delete</button>
-      </div>
-      {testing && <TestSend t={t} />}
-    </li>
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-slate-600">What a program sends to Meta to use this template.</p>
+      <pre className="overflow-x-auto rounded bg-slate-900 p-3 text-xs text-slate-100">{code}</pre>
+      <button type="button" className={`${toolbar} self-start`}
+        onClick={() => navigator.clipboard.writeText(code).then(() => setNote('Copied'), () => setNote('Could not copy. Select the text instead.'))}>
+        <Icon name="copy" className="size-4" /> Copy code
+      </button>
+      <p role="status" className="text-sm text-slate-600">{note}</p>
+    </div>
   );
 }
 
+const toolbar = 'inline-flex items-center gap-1.5 rounded bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60';
+const mediaHeader = (t: Template) => ['IMAGE', 'VIDEO', 'DOCUMENT', 'LOCATION'].includes(partOf(t, 'HEADER')?.format ?? '');
+
+type Screen = { kind: 'list' } | { kind: 'form'; initial: Form; editId?: string };
+type Open = { kind: 'view' | 'test' | 'code'; t: Template } | null;
+
 export default function WabaTemplatePage() {
-  const [form, setForm] = useState<Form>(EMPTY);
   const list = useApi(() => api.get<Template[]>('/v1/platform/whatsapp/templates'), []);
+  const [screen, setScreen] = useState<Screen>({ kind: 'list' });
+  const draft = useDraft();
+  const [open, setOpen] = useState<Open>(null);
+  const [search, setSearch] = useState('');
+  const [filters, setFilters] = useState({ status: '', category: '', language: '' });
+  const [showFilters, setShowFilters] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const all = list.data ?? [];
+  // "payment reminder" finds payment_reminder too.
+  const wanted = search.trim().toLowerCase().replace(/\s+/g, '_');
+  const shown = all.filter(
+    (t) =>
+      t.name.toLowerCase().includes(wanted) &&
+      (!filters.status || t.status === filters.status) &&
+      (!filters.category || t.category === filters.category) &&
+      (!filters.language || t.language === filters.language),
+  );
+  const filterCount = Object.values(filters).filter(Boolean).length;
+
+  const openForm = (initial: Form, editId?: string) => {
+    setMessage(null);
+    setScreen({ kind: 'form', initial, editId });
+    window.scrollTo({ top: 0 });
+  };
+
+  async function remove(t: Template) {
+    if (!window.confirm(`Delete template "${t.name}" from Meta? Every language of this name goes.`)) return;
+    setMessage(null);
+    try {
+      await api.delete(`/v1/platform/whatsapp/templates?name=${encodeURIComponent(t.name)}`);
+      setMessage({ ok: true, text: `"${t.name}" is deleted.` });
+      list.reload();
+    } catch (err) {
+      setMessage({ ok: false, text: (err as Error).message });
+    }
+  }
+
+  const actions = (t: Template) => (
+    <>
+      <RowAction icon="view" name={`View ${t.name}`} onClick={() => setOpen({ kind: 'view', t })} />
+      <RowAction icon="send" name={`Send a test of ${t.name}`} disabled={t.status !== 'APPROVED' || !fitsForm(t)}
+        why={t.status !== 'APPROVED' ? 'Only an approved template can be sent' : 'This kind of template cannot be tested here'} onClick={() => setOpen({ kind: 'test', t })} />
+      <RowAction icon="code" name={`Code for ${t.name}`} disabled={!fitsForm(t)} why="No code for this kind of template" onClick={() => setOpen({ kind: 'code', t })} />
+      <RowAction icon="copy" name={`Copy ${t.name}`} disabled={!fitsForm(t)} why="This kind of template cannot be copied here"
+        onClick={() => openForm({ ...toForm(t), name: `${t.name}_v2` })} />
+      <RowAction icon="edit" name={`Edit ${t.name}`} disabled={!canEdit(t)}
+        why={fitsForm(t) ? 'Meta does not allow editing in this status' : 'Edit this kind of template in WhatsApp Manager'} onClick={() => openForm(toForm(t), t.id)} />
+      <RowAction icon="trash" name={`Delete ${t.name}`} onClick={() => remove(t)} />
+    </>
+  );
+
+  const filterSelect = (key: keyof typeof filters, name: string, show: (v: string) => string = (v) => v) => (
+    <label className="text-xs font-semibold text-slate-600">
+      {name}
+      <select className={`${input} mt-1 font-normal`} value={filters[key]} onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}>
+        <option value="">All</option>
+        {[...new Set(all.map((t) => t[key]))].sort().map((v) => <option key={v} value={v}>{show(v)}</option>)}
+      </select>
+    </label>
+  );
 
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-[#F5F6FB] text-[#16194A] [&_button:enabled]:cursor-pointer">
       <header className="bg-[#1F2266] text-white">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
           <AdminBrand />
           <Link href="/wachat" className="ml-auto rounded-lg border border-white/30 px-3 py-1.5 text-sm hover:bg-white/10">WhatsApp chat</Link>
           <Link href={ADMIN_PATH} className="rounded-lg border border-white/30 px-3 py-1.5 text-sm hover:bg-white/10">Back to admin</Link>
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-7xl gap-5 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start">
-        <div className="flex flex-col gap-2 lg:col-span-2">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">WhatsApp templates</h1>
-          <p className="text-sm text-slate-600">Make a template here and it goes straight to Meta for approval. Approved ones can be tested on any number.</p>
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">
+            {screen.kind === 'list' ? 'WhatsApp templates' : screen.editId ? 'Edit template' : 'Create template'}
+          </h1>
+          {screen.kind === 'form' && (
+            <button type="button" onClick={() => setScreen({ kind: 'list' })} className="text-sm font-semibold text-indigo-800 hover:underline">All templates</button>
+          )}
         </div>
+        {message && <p role="status" className={`rounded px-3 py-2 text-sm ${message.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{message.text}</p>}
 
-        <TemplateForm form={form} setForm={setForm} onCreated={list.reload} />
+        {screen.kind === 'form' ? (
+          <TemplateForm initial={screen.initial} editId={screen.editId} onCancel={() => setScreen({ kind: 'list' })}
+            onDone={(text) => {
+              setMessage({ ok: true, text });
+              setScreen({ kind: 'list' });
+              list.reload();
+            }} />
+        ) : (
+          <>
+          {draft && (
+            <div className="flex flex-wrap items-center gap-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <p className="mr-auto wrap-anywhere">Draft: <b>{draft.name}</b> is not sent to Meta yet.</p>
+              <button type="button" onClick={() => openForm(draft)} className="font-semibold hover:underline">Continue</button>
+              <button type="button" onClick={() => window.confirm(`Delete the draft "${draft.name}"?`) && saveDraft(null)} className="font-semibold text-red-700 hover:underline">Delete draft</button>
+            </div>
+          )}
+          <section className="border border-slate-200 bg-white">
+            <div className="flex flex-col gap-3 p-4 sm:p-6">
+              <label className="relative block w-full max-w-lg">
+                <span className="absolute top-1/2 left-3 -translate-y-1/2 text-slate-500"><Icon name="search" className="size-4" /></span>
+                <input type="search" className={`${input} pl-10`} placeholder="Search with template name…" aria-label="Search with template name" value={search} onChange={(e) => setSearch(e.target.value)} />
+              </label>
+              <div className="flex flex-wrap gap-2 sm:justify-end">
+                <button type="button" className={toolbar} onClick={() => openForm(EMPTY)}><Icon name="plus" className="size-4" /> Create Template</button>
+                <button type="button" className={toolbar} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+                  <Icon name="filter" className="size-4" /> Filters{filterCount > 0 && ` (${filterCount})`}
+                </button>
+                <button type="button" className={toolbar} disabled={list.loading} onClick={list.reload}><Icon name="refresh" className="size-4" /> {list.loading ? 'Loading…' : 'Refresh'}</button>
+              </div>
+              {showFilters && (
+                <div className="grid gap-3 rounded bg-slate-50 p-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+                  {filterSelect('status', 'Status')}
+                  {filterSelect('category', 'Category')}
+                  {filterSelect('language', 'Language', languageName)}
+                  <button type="button" onClick={() => setFilters({ status: '', category: '', language: '' })} className="rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50">Clear</button>
+                </div>
+              )}
+            </div>
 
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <div className="flex items-center gap-2 border-b border-slate-200 p-4">
-            <h2 className="mr-auto text-lg font-bold">On Meta {list.data && <span className="ml-1 rounded-full bg-indigo-50 px-2 py-1 text-sm">{list.data.length}</span>}</h2>
-            <button onClick={list.reload} className="rounded-lg bg-[#FCD34D] px-3 py-1.5 text-sm font-semibold hover:bg-amber-300">Refresh</button>
-          </div>
-          {list.error && <p role="alert" className="p-4 text-sm text-red-700">{list.error.message}</p>}
-          {!list.data && !list.error && <p className="p-4 text-sm text-slate-500">Loading templates…</p>}
-          {list.data?.length === 0 && <p className="p-4 text-sm text-slate-500">No templates yet.</p>}
-          <ul>
-            {list.data?.map((t) => <TemplateRow key={t.id} t={t} onCopy={setForm} onDeleted={list.reload} />)}
-          </ul>
-        </section>
+            {list.error && <p role="alert" className="px-4 pb-4 text-sm text-red-700 sm:px-6">{list.error.message}</p>}
+            {!list.data && !list.error && <p className="px-4 pb-6 text-sm text-slate-500 sm:px-6">Loading templates…</p>}
+            {list.data && (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[60rem] text-left">
+                  <thead className="border-y border-slate-200 bg-slate-100 text-sm uppercase">
+                    <tr>
+                      {['Status', 'Type', 'Name', 'Variable format', 'Category', 'Language', 'Action'].map((h) => <th key={h} scope="col" className="px-4 py-4 font-semibold first:pl-6">{h}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map((t) => (
+                      <tr key={t.id} className="border-b border-slate-200 last:border-0 hover:bg-slate-50">
+                        <td className="py-4 pr-4 pl-6">
+                          <span className={`rounded px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${STATUS_STYLE[t.status] ?? 'bg-slate-200'}`}>{t.status.replaceAll('_', ' ')}</span>
+                        </td>
+                        <td className={`p-4 ${mediaHeader(t) ? 'text-blue-600' : 'text-slate-600'}`}>
+                          <span title={mediaHeader(t) ? 'Media' : 'Text'}><Icon name={mediaHeader(t) ? 'media' : 'text'} /><span className="sr-only">{mediaHeader(t) ? 'Media' : 'Text'}</span></span>
+                        </td>
+                        <td className="p-4">
+                          <span className="wrap-anywhere">{t.name}</span>
+                          {t.rejectedReason && <span className="block text-xs font-semibold text-red-700">Rejected: {t.rejectedReason}</span>}
+                        </td>
+                        <td className="p-4 text-sm">{!bodyOf(t).includes('{{') ? 'NONE' : /\{\{\s*\d/.test(bodyOf(t)) ? 'POSITIONAL' : 'NAMED'}</td>
+                        <td className="p-4 text-sm">{t.category}</td>
+                        <td className="p-4 text-sm">{languageName(t.language)}</td>
+                        <td className="px-2 py-2"><div className="flex">{actions(t)}</div></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {shown.length === 0 && <p className="p-6 text-sm text-slate-500">{all.length ? 'No template matches this search.' : 'No templates yet. Press Create Template to make one.'}</p>}
+              </div>
+            )}
+          </section>
+          </>
+        )}
       </main>
+
+      {open && (
+        <Modal key={`${open.kind}${open.t.id}`} title={open.t.name} onClose={() => setOpen(null)}>
+          {open.kind === 'view' && (
+            <>
+              {mediaHeader(open.t) && <p className="mb-2 text-sm text-slate-600">This template also has a {partOf(open.t, 'HEADER')?.format?.toLowerCase()} on top.</p>}
+              <Preview form={toForm(open.t)} />
+            </>
+          )}
+          {open.kind === 'test' && <TestSend t={open.t} />}
+          {open.kind === 'code' && <CodeView t={open.t} />}
+        </Modal>
+      )}
     </div>
   );
 }
