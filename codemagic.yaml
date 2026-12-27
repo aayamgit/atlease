@@ -1,0 +1,54 @@
+# iPhone build of the mobile app on Codemagic (we have no Mac), sent straight to App Store Connect.
+# Builds start by hand only: there is no `triggering`, so a push never uses up build minutes.
+# No keys live here. The Apple key and signing files are kept in Codemagic's own settings.
+workflows:
+  ios-app-store:
+    name: iPhone app to App Store Connect
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    integrations:
+      # Must match the "App Store Connect API key name" given in Codemagic.
+      app_store_connect: atlease-asc-key
+    environment:
+      xcode: "27.2"
+      node: 24
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.atlease.app
+      vars:
+        EXPO_PUBLIC_API_URL: https://atlease-app-y9ujf.ondigitalocean.app
+    cache:
+      cache_paths:
+        - $HOME/.npm
+        - $HOME/Library/Caches/CocoaPods
+    scripts:
+      - name: Install packages
+        script: npm ci
+      - name: Make the iOS project from app.json
+        script: |
+          set -e
+          cd "$CM_BUILD_DIR/mobile"
+          npx expo prebuild --platform ios --no-install
+          # Apple refuses a build number it has already seen; this one goes up with every build.
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $PROJECT_BUILD_NUMBER" ios/Atlease/Info.plist
+      - name: Install iOS libraries
+        script: cd "$CM_BUILD_DIR/mobile/ios" && pod install
+      - name: Use the App Store signing files
+        script: cd "$CM_BUILD_DIR/mobile/ios" && xcode-project use-profiles
+      - name: Build the app
+        script: |
+          cd "$CM_BUILD_DIR/mobile/ios"
+          xcode-project build-ipa --workspace Atlease.xcworkspace --scheme Atlease
+      - name: Check that notifications are set for the live app
+        script: |
+          set -e
+          unzip -q "$CM_BUILD_DIR"/mobile/ios/build/ios/ipa/*.ipa -d /tmp/ipa
+          codesign -d --entitlements :- /tmp/ipa/Payload/*.app > /tmp/entitlements.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' /tmp/entitlements.plist)" = production
+    artifacts:
+      - mobile/ios/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        # Uploads the build. It does not ask Apple for any review: that is done by hand in App Store Connect.
+        auth: integration
