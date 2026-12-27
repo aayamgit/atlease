@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { AdminBrand } from '../pubhhpv4fw/brand';
+import { AdminBrand } from '../qwerty/brand';
 import { ADMIN_PATH } from '@/lib/admin-path';
 import { WhatsAppInbox } from './inbox';
 

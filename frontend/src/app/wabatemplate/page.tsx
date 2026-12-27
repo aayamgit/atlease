@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { AdminBrand } from '../pubhhpv4fw/brand';
+import { AdminBrand } from '../qwerty/brand';
 import { adminApi as api } from '@/lib/admin-client';
 import { ADMIN_PATH } from '@/lib/admin-path';
 import { useApi } from '@/lib/client';

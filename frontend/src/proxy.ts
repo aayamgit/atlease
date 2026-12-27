@@ -30,5 +30,5 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-// Next.js needs literal strings here: keep '/pubhhpv4fw' in step with ADMIN_PATH.
-export const config = { matcher: ['/dashboard/:path*', '/login', '/pubhhpv4fw', '/pubhhpv4fw/:path*', '/wabatemplate', '/wabatemplate/:path*', '/wachat', '/wachat/:path*'] };
+// Next.js needs literal strings here: keep '/qwerty' in step with ADMIN_PATH.
+export const config = { matcher: ['/dashboard/:path*', '/login', '/qwerty', '/qwerty/:path*', '/wabatemplate', '/wabatemplate/:path*', '/wachat', '/wachat/:path*'] };
