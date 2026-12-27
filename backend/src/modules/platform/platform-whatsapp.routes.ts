@@ -2,10 +2,12 @@ import { normalizePhone } from '@atlease/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import { audit } from '../../lib/audit';
-import { badRequest, notFound } from '../../lib/errors';
+import { AppError, badRequest, notFound } from '../../lib/errors';
 import { parse } from '../../lib/validate';
 import { authenticate, requireSuperAdmin } from '../../middleware/auth';
 import { metaGraph, metaIds } from '../notifications/meta-graph';
+import { downloadHeaderSample, HEADER_FILES, headerFileComponent, isHeaderFile, savedHeaderMedia, uploadTemplateSample } from '../whatsapp-inbox/cloud-api';
+import { templateFileLink } from '../whatsapp-inbox/media-links';
 
 /**
  * Super admin: WhatsApp message templates on the Atlease WhatsApp account, straight on Meta.
@@ -14,6 +16,7 @@ import { metaGraph, metaIds } from '../notifications/meta-graph';
  *   POST   /templates          send a new template to Meta for review
  *   PUT    /templates/:id      change an existing template's text; Meta reviews it again
  *   DELETE /templates?name=    delete a template (every language of that name)
+ *   POST   /file-link          a signed link to upload a header photo, video or PDF
  *   POST   /test               send an approved template to one number
  */
 export const platformWhatsappRouter = Router();
@@ -23,6 +26,7 @@ type MetaComponent = {
   type: string;
   format?: string;
   text?: string;
+  example?: { header_handle?: string[] };
   buttons?: { type: string; text?: string; url?: string; phone_number?: string }[];
 };
 type MetaTemplate = {
@@ -51,6 +55,9 @@ const createSchema = z
     language: z.string().trim().min(2).max(15).default('en'),
     category: z.enum(['UTILITY', 'MARKETING']),
     header: z.string().trim().max(60).optional(),
+    headerFormat: z.enum(['TEXT', 'IMAGE', 'VIDEO', 'DOCUMENT']).default('TEXT'),
+    /** From a file-link upload. An edit may leave it out to keep the file Meta has. */
+    headerHandle: z.string().trim().max(5000).optional(),
     body: text(1024),
     bodyExamples: z.array(z.string().trim().min(1, 'Fill a sample for every variable').max(200)).default([]),
     footer: z.string().trim().max(60).optional(),
@@ -81,9 +88,12 @@ const createSchema = z
   });
 
 /** The template as Meta wants it. */
-function componentsOf(t: z.infer<typeof createSchema>) {
+function componentsOf(t: z.infer<typeof createSchema>, handle = t.headerHandle) {
   const components: Record<string, unknown>[] = [];
-  if (t.header) components.push({ type: 'HEADER', format: 'TEXT', text: t.header });
+  if (isHeaderFile(t.headerFormat)) {
+    if (!handle) throw badRequest(`Choose a sample ${HEADER_FILES[t.headerFormat].what} for the header`);
+    components.push({ type: 'HEADER', format: t.headerFormat, example: { header_handle: [handle] } });
+  } else if (t.header) components.push({ type: 'HEADER', format: 'TEXT', text: t.header });
   components.push({
     type: 'BODY',
     text: t.body,
@@ -142,6 +152,24 @@ platformWhatsappRouter.post('/templates', async (req, res) => {
   res.status(201).json({ data: created });
 });
 
+/** Meta wants the sample file with every edit: takes the one it shows for the template and uploads it again. */
+async function sampleAgain(t: MetaTemplate, format: keyof typeof HEADER_FILES): Promise<string | undefined> {
+  const header = t.components.find((c) => c.type === 'HEADER');
+  const file = header?.format === format ? await downloadHeaderSample(format, header.example?.header_handle?.[0]) : null;
+  if (!file) return undefined;
+  const up = await uploadTemplateSample(file.body, file.mimeType, `sample.${file.mimeType.split('/')[1]}`);
+  if (!up.ok) throw new AppError(502, 'META_ERROR', up.error);
+  return up.handle;
+}
+
+platformWhatsappRouter.post('/file-link', (req, res) => {
+  const { use } = parse(z.object({ use: z.enum(['sample', 'send']) }), req.body);
+  metaIds();
+  const url = templateFileLink(use);
+  if (!url) throw new AppError(503, 'PUBLIC_API_URL_NOT_SET', 'Set PUBLIC_API_URL on the server to send files.');
+  res.json({ data: { url } });
+});
+
 /** Meta lets only these be edited; one in review has to be decided first. */
 const EDITABLE = ['APPROVED', 'REJECTED', 'PAUSED'];
 
@@ -150,12 +178,13 @@ platformWhatsappRouter.put('/templates/:id', async (req, res) => {
   const t = parse(createSchema, req.body);
   // The id must be a template of our own account; name and language never change.
   const found = await metaGraph<{ data: MetaTemplate[] }>(
-    `${wabaId}/message_templates?${new URLSearchParams({ name: t.name, fields: 'id,name,language,status,category', limit: '100' }).toString()}`,
+    `${wabaId}/message_templates?${new URLSearchParams({ name: t.name, fields: 'id,name,language,status,category,components', limit: '100' }).toString()}`,
   );
   const current = found.data.find((x) => x.id === req.params.id && x.name === t.name && x.language === t.language);
   if (!current) throw notFound('Template');
   if (!EDITABLE.includes(current.status)) throw badRequest(`This template is ${current.status.toLowerCase()}. It cannot be edited now.`);
-  await metaGraph(current.id, { method: 'POST', body: { components: componentsOf(t) } });
+  const handle = isHeaderFile(t.headerFormat) && !t.headerHandle ? await sampleAgain(current, t.headerFormat) : t.headerHandle;
+  await metaGraph(current.id, { method: 'POST', body: { components: componentsOf(t, handle) } });
   await audit(req, { action: 'whatsapp_template.edit', entityType: 'WhatsAppTemplate', entityId: current.id, meta: { name: t.name, language: t.language } });
   res.json({ data: { id: current.id } });
 });
@@ -174,6 +203,7 @@ const testSchema = z.object({
   phone: z.string().trim().min(1),
   params: z.array(z.string().trim().min(1, 'Fill every variable')).default([]),
   buttonParam: z.string().trim().optional(),
+  media: z.object({ id: z.string().regex(/^\d{1,40}$/), fileName: z.string().trim().max(200).optional() }).optional(),
 });
 
 platformWhatsappRouter.post('/test', async (req, res) => {
@@ -195,7 +225,14 @@ platformWhatsappRouter.post('/test', async (req, res) => {
   const linkIndex = buttons.findIndex((b) => b.type === 'URL' && b.url?.includes('{{'));
   if (linkIndex >= 0 && !input.buttonParam) throw badRequest('Fill the link button value');
 
+  const header = template.components.find((c) => c.type === 'HEADER');
+  const format = header?.format;
+  // No file chosen: the one the template was made with.
+  const media = input.media ?? (isHeaderFile(format) ? await savedHeaderMedia(template.name, format, header?.example?.header_handle?.[0]) : null);
+  if (isHeaderFile(format) && !media) throw badRequest(`Choose the ${HEADER_FILES[format].what} for the top of the message`);
+
   const components: Record<string, unknown>[] = [];
+  if (isHeaderFile(format) && media) components.push(headerFileComponent(format, media));
   if (bodyVars.length > 0) components.push({ type: 'body', parameters: input.params.map((p) => ({ type: 'text', text: p })) });
   if (linkIndex >= 0) {
     components.push({ type: 'button', sub_type: 'url', index: String(linkIndex), parameters: [{ type: 'text', text: input.buttonParam }] });

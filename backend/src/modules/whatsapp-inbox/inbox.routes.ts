@@ -17,14 +17,18 @@ import { WaChat, WaMessage, type WaChatDoc } from '../../models/whatsapp';
 import {
   chatConfigured,
   fillTemplate,
+  HEADER_FILES,
   listChatTemplates,
   MEDIA_LIMITS,
   mediaKindFor,
+  savedHeaderMedia,
   sendMedia,
   sendTemplate,
   sendText,
   uploadMedia,
+  uploadTemplateSample,
   validWebhookSignature,
+  type ChatTemplate,
 } from './cloud-api';
 import {
   baseMime,
@@ -42,7 +46,7 @@ import {
   windowOpen,
   WINDOW_CLOSED,
 } from './inbox.service';
-import { linksAvailable, uploadLink, validMediaLink, validUploadLink } from './media-links';
+import { linksAvailable, uploadLink, validMediaLink, validTemplateFileLink, validUploadLink } from './media-links';
 
 const MAX_TEXT = 4096;
 
@@ -113,6 +117,7 @@ function webOrigins(): string[] {
  * /v1/public/whatsapp: chat files straight from the browser, on links the inbox signs.
  *   GET  /media/:messageId?exp&sig        one message's file
  *   POST /upload/:chatId?uid&exp&sig      send a file in a chat (raw body; X-File-Name, X-Caption)
+ *   POST /template-file/:use?exp&sig      hand Meta a template header file (raw body; X-File-Name)
  * Mounted before the global CORS and JSON middleware.
  */
 export const whatsappFilesRouter = Router();
@@ -219,6 +224,24 @@ whatsappFilesRouter.post(
   },
 );
 
+whatsappFilesRouter.post('/template-file/:use', (req, _res, next) => {
+  // Before the body is read: nobody without a link gets to send 100 MB.
+  if (!validTemplateFileLink(String(req.params.use), req.query.exp, req.query.sig)) throw forbidden('This upload link has expired. Try again.');
+  next();
+}, express.raw({ type: () => true, limit: MEDIA_LIMITS.document + 1024 }), async (req, res) => {
+  const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (body.length === 0) throw badRequest('Choose a file');
+  const mimeType = baseMime(req.get('content-type') || '');
+  const accepted = Object.values(HEADER_FILES).find((f) => (f.types as readonly string[]).includes(mimeType));
+  if (!accepted) throw badRequest('Only a JPG or PNG photo, an MP4 video or a PDF can be used here');
+  const limit = MEDIA_LIMITS[accepted.kind];
+  if (body.length > limit) throw badRequest(`This file is too big: up to ${limit / (1024 * 1024)} MB`, 'FILE_TOO_LARGE');
+  const fileName = cleanFileName(decodeHeader(req.get('x-file-name'))) || `file.${mimeType.split('/')[1]}`;
+  const up = req.params.use === 'sample' ? await uploadTemplateSample(body, mimeType, fileName) : await uploadMedia(body, mimeType, fileName);
+  if (!up.ok) throw new AppError(502, 'META_ERROR', up.error);
+  res.status(201).json({ data: { id: 'handle' in up ? up.handle : up.mediaId, fileName } });
+});
+
 /* ---------------------------------- admin --------------------------------- */
 
 /**
@@ -230,6 +253,7 @@ whatsappFilesRouter.post(
  *   POST /chats/:id/messages            reply with text, inside the 24-hour window
  *   POST /chats/:id/upload-link         a signed link to send a file straight to the API
  *   POST /chats/:id/template            send an approved template, any time
+ *   POST /bulk                          send one approved template to up to 20 numbers
  *   POST /messages/:id/fetch-media      try again to save an incoming file
  *   GET  /templates                     approved templates
  */
@@ -331,21 +355,31 @@ const templateSchema = z.object({
   language: z.string().trim().min(2),
   params: z.array(z.string().trim().max(1024)).max(20).default([]),
   linkParam: z.string().trim().max(2000).optional(),
+  /** The header's file, uploaded first on a template-file link. Left out: the template's own file. */
+  media: z.object({ id: z.string().regex(/^\d{1,40}$/), fileName: z.string().trim().max(200).optional() }).optional(),
 });
 
-async function sendTemplateIn(chat: WaChatDoc, userId: string, input: z.output<typeof templateSchema>) {
+async function approvedTemplate(input: { name: string; language: string }): Promise<ChatTemplate> {
   const list = await listChatTemplates();
   if (!list.ok) throw new AppError(502, 'META_ERROR', list.error);
   const t = list.templates.find((x) => x.name === input.name && x.language === input.language);
   if (!t) throw badRequest('Template not found, or not approved yet');
-  if (!t.supported) throw badRequest('This template has a photo, video or document header. Send it from WhatsApp Manager.');
+  return t;
+}
+
+async function sendTemplateIn(chat: WaChatDoc, userId: string, input: z.output<typeof templateSchema>, template?: ChatTemplate) {
+  const t = template ?? (await approvedTemplate(input));
+  if (!t.supported) throw badRequest('This kind of template cannot be sent here. Send it from WhatsApp Manager.');
+  const media = input.media ?? (t.headerFile ? await savedHeaderMedia(t.name, t.headerFile, t.headerFileUrl) : null);
+  if (t.headerFile && !media) throw badRequest(`Choose the ${HEADER_FILES[t.headerFile].what} for the top of the message`);
   const params = input.params.slice(0, t.bodyParams);
   if (params.length < t.bodyParams || params.some((p) => !p)) throw badRequest(`Fill all ${t.bodyParams} values of the template`);
   if (/[\n\t]| {5,}/.test(params.join(''))) throw badRequest('Template values cannot have line breaks, tabs or long runs of spaces');
   if (t.linkButtonIndex !== null && !input.linkParam) throw badRequest('Fill the end of the link for the button');
-  const text = [t.header, fillTemplate(t.body, params), t.footer].filter(Boolean).join('\n\n');
+  const fileLabel = t.headerFile && { IMAGE: '📷 Photo', VIDEO: '🎥 Video', DOCUMENT: `📄 ${media?.fileName || 'Document'}` }[t.headerFile];
+  const text = [t.header ?? fileLabel, fillTemplate(t.body, params), t.footer].filter(Boolean).join('\n\n');
   return sendOut(chat, await senderOf(userId), { type: 'template', text, templateName: t.name }, () =>
-    sendTemplate(chat.waId, t, params, input.linkParam),
+    sendTemplate(chat.waId, t, params, input.linkParam, media ?? undefined),
   );
 }
 
@@ -367,6 +401,59 @@ platformWhatsappInboxRouter.post('/chats', async (req, res) => {
   const message = await sendTemplateIn(chat, getAuth(req).userId, input);
   await audit(req, { action: 'whatsapp_chat.start', entityType: 'WaChat', entityId: chat._id, meta: { to: phone, template: input.name } });
   res.status(201).json({ data: { message, chatId: String(chat._id) } });
+});
+
+const BULK_MAX = 20;
+const BULK_AT_ONCE = 5;
+const bulkSchema = templateSchema.omit({ params: true, linkParam: true }).extend({
+  recipients: z
+    .array(templateSchema.pick({ params: true, linkParam: true }).extend({ phone: z.string().trim().max(30) }))
+    .min(1, 'Add at least one number')
+    .max(BULK_MAX),
+});
+
+/**
+ * One batch of a bulk send. The page sends its list batch by batch, so it can show progress and stop.
+ * One bad number never stops the others: each gets its own result, in the order given. Every
+ * message is kept in that person's chat, where its delivery shows.
+ */
+platformWhatsappInboxRouter.post('/bulk', async (req, res) => {
+  const { recipients, ...input } = parse(bulkSchema, req.body);
+  requireConfigured();
+  const { userId } = getAuth(req);
+  const template = await approvedTemplate(input);
+  // Once for the whole batch, not once per number.
+  const media = input.media ?? (template.headerFile ? await savedHeaderMedia(template.name, template.headerFile, template.headerFileUrl) : null) ?? undefined;
+
+  const results: { phone: string; ok: boolean; error: string | null }[] = [];
+  const seen = new Set<string>();
+  const sendOne = async (r: (typeof recipients)[number], i: number) => {
+    const phone = normalizePhone(r.phone);
+    let error: string | null = null;
+    if (!phone) error = 'Not a valid mobile number';
+    else if (seen.has(phone)) error = 'This number is in the list twice';
+    else {
+      seen.add(phone);
+      try {
+        const chat = await chatFor(waIdOf(phone));
+        const message = await sendTemplateIn(chat, userId, { ...input, media, params: r.params, linkParam: r.linkParam }, template);
+        if (message.status === 'failed') error = message.error || 'Not sent';
+      } catch (err) {
+        if (!(err instanceof AppError)) logger.error({ err }, 'Bulk WhatsApp message failed');
+        error = err instanceof AppError ? err.message : 'Could not send';
+      }
+    }
+    results[i] = { phone: phone ?? r.phone, ok: !error, error };
+  };
+  for (let i = 0; i < recipients.length; i += BULK_AT_ONCE) {
+    await Promise.all(recipients.slice(i, i + BULK_AT_ONCE).map((r, j) => sendOne(r, i + j)));
+  }
+  await audit(req, {
+    action: 'whatsapp_chat.bulk',
+    entityType: 'WhatsAppTemplate',
+    meta: { template: template.name, total: results.length, sent: results.filter((r) => r.ok).length },
+  });
+  res.json({ data: { results } });
 });
 
 platformWhatsappInboxRouter.post('/messages/:id/fetch-media', async (req, res) => {

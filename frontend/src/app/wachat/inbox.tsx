@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HEADER_FILES, HeaderFilePreview, WhatsAppFileField, type HeaderFile, type UploadedFile } from '@/components/whatsapp-file-field';
 import { adminApi as api } from '@/lib/admin-client';
 
 /**
@@ -61,6 +62,9 @@ type Template = {
   language: string;
   category: string;
   header: string | null;
+  /** The header is a file. The template's own one goes out unless another is chosen. */
+  headerFile?: HeaderFile | null;
+  headerFileUrl?: string | null;
   body: string;
   footer: string | null;
   bodyParams: number;
@@ -753,6 +757,7 @@ function TemplateModal({ chat, onClose, onSent }: { chat?: Chat; onClose: () => 
   const [selected, setSelected] = useState<Template | null>(null);
   const [params, setParams] = useState<string[]>([]);
   const [linkParam, setLinkParam] = useState('');
+  const [media, setMedia] = useState<UploadedFile | null>(null);
   const [phone, setPhone] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -768,6 +773,7 @@ function TemplateModal({ chat, onClose, onSent }: { chat?: Chat; onClose: () => 
     setSelected(t);
     setError('');
     setLinkParam('');
+    setMedia(null);
     const name = chat ? chat.studentName || chat.userName || chat.profileName || '' : '';
     setParams(Array.from({ length: t.bodyParams }, (_, i) => (i === 0 ? name.split(' ')[0] ?? '' : '')));
   }
@@ -781,7 +787,7 @@ function TemplateModal({ chat, onClose, onSent }: { chat?: Chat; onClose: () => 
     setSending(true);
     setError('');
     try {
-      const body = { name: selected.name, language: selected.language, params, ...(selected.linkButtonIndex !== null && { linkParam }) };
+      const body = { name: selected.name, language: selected.language, params, ...(selected.linkButtonIndex !== null && { linkParam }), ...(media && { media: { id: media.id, fileName: media.fileName } }) };
       const data = chat
         ? await api.post<{ message: Message; chatId: string }>(`/v1/platform/whatsapp/inbox/chats/${chat.id}/template`, body)
         : await api.post<{ message: Message; chatId: string }>('/v1/platform/whatsapp/inbox/chats', { ...body, phone });
@@ -800,6 +806,7 @@ function TemplateModal({ chat, onClose, onSent }: { chat?: Chat; onClose: () => 
 
   const ready =
     selected &&
+    (!selected.headerFile || media || selected.headerFileUrl) &&
     params.every((p) => p.trim()) &&
     (selected.linkButtonIndex === null || linkParam.trim()) &&
     (chat || phone.replace(/\D/g, '').length >= 10);
@@ -847,12 +854,19 @@ function TemplateModal({ chat, onClose, onSent }: { chat?: Chat; onClose: () => 
                       <span className="text-[11px] uppercase text-slate-400">{t.category.toLowerCase()} · {t.language}</span>
                     </span>
                     <span className="mt-1 line-clamp-2 block text-xs text-slate-500">{t.body}</span>
-                    {!t.supported && <span className="mt-1 block text-[11px] text-amber-700">Has a photo/video/document header: send it from WhatsApp Manager.</span>}
+                    {!t.supported && <span className="mt-1 block text-[11px] text-amber-700">This kind of template can only be sent from WhatsApp Manager.</span>}
                   </button>
                 ))}
               </div>
             )}
           </div>
+
+          {selected?.headerFile && (
+            <div>
+              <span className="mb-1 block text-xs font-semibold text-slate-600">{HEADER_FILES[selected.headerFile].name} on top</span>
+              <WhatsAppFileField key={`${selected.name}-${selected.language}`} format={selected.headerFile} use="send" saved={Boolean(selected.headerFileUrl)} fileName={media?.fileName ?? ''} onUploaded={setMedia} />
+            </div>
+          )}
 
           {selected && selected.bodyParams > 0 && (
             <div className="space-y-2">
@@ -877,6 +891,7 @@ function TemplateModal({ chat, onClose, onSent }: { chat?: Chat; onClose: () => 
               <span className="mb-1 block text-xs font-semibold text-slate-600">Preview</span>
               <div className="rounded-xl bg-[#EFEAE2] p-3">
                 <div className="ml-auto max-w-[90%] rounded-xl rounded-tr-sm bg-[#D9FDD3] px-3 py-2 text-sm text-slate-900 shadow-sm">
+                  {selected.headerFile && <HeaderFilePreview format={selected.headerFile} url={media?.localUrl ?? selected.headerFileUrl ?? ''} fileName={media?.fileName ?? ''} />}
                   <p className="whitespace-pre-wrap">{preview}</p>
                   {selected.buttons.length > 0 && (
                     <div className="mt-2 divide-y divide-black/5 border-t border-black/5">

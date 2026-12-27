@@ -35,15 +35,17 @@ function failureCode(err: unknown): string {
 
 type GraphResult = { ok: true; data: any } | { ok: false; status: number; error: string };
 
-async function graph(path: string, init: { method?: string; json?: object; form?: FormData } = {}): Promise<GraphResult> {
+async function graph(path: string, init: { method?: string; json?: object; form?: FormData; file?: Buffer } = {}): Promise<GraphResult> {
   if (!chatConfigured()) return { ok: false, status: 503, error: 'WhatsApp is not set up on the server.' };
   const headers: Record<string, string> = { Authorization: `Bearer ${env.WHATSAPP_META_TOKEN}` };
   if (init.json) headers['Content-Type'] = 'application/json';
+  // Meta's resumable upload takes the plain bytes and wants the token under another name.
+  if (init.file) Object.assign(headers, { Authorization: `OAuth ${env.WHATSAPP_META_TOKEN}`, file_offset: '0', 'Content-Type': 'application/octet-stream' });
   try {
     const res = await fetch(`https://graph.facebook.com/${env.WHATSAPP_API_VERSION}/${path}`, {
-      method: init.method ?? (init.json || init.form ? 'POST' : 'GET'),
+      method: init.method ?? (init.json || init.form || init.file ? 'POST' : 'GET'),
       headers,
-      body: init.json ? JSON.stringify(init.json) : init.form,
+      body: init.json ? JSON.stringify(init.json) : init.file ? new Uint8Array(init.file) : init.form,
       signal: AbortSignal.timeout(60_000),
     });
     const data: any = await res.json().catch(() => null);
@@ -99,6 +101,85 @@ export async function uploadMedia(file: Buffer, mimeType: string, fileName: stri
   return { ok: false, error: r.ok ? 'WhatsApp did not take the file.' : r.error };
 }
 
+let appId = '';
+
+/** Gives Meta the sample file of a template header. Returns the handle that creating the template needs. */
+export async function uploadTemplateSample(file: Buffer, mimeType: string, fileName: string): Promise<{ ok: true; handle: string } | { ok: false; error: string }> {
+  if (!appId) {
+    const app = await graph('app?fields=id');
+    if (!app.ok) return { ok: false, error: app.error };
+    appId = String(app.data?.id ?? '');
+  }
+  const q = new URLSearchParams({ file_name: fileName, file_length: String(file.length), file_type: mimeType });
+  const session = await graph(`${appId}/uploads?${q.toString()}`, { method: 'POST' });
+  if (!session.ok) return { ok: false, error: session.error };
+  const done = await graph(String(session.data?.id ?? ''), { file });
+  if (!done.ok) return { ok: false, error: done.error };
+  return done.data?.h ? { ok: true, handle: String(done.data.h) } : { ok: false, error: 'Meta did not take the file.' };
+}
+
+/** What Meta accepts in a template header. */
+export const HEADER_FILES = {
+  IMAGE: { kind: 'image', types: ['image/jpeg', 'image/png'], what: 'JPG or PNG photo' },
+  VIDEO: { kind: 'video', types: ['video/mp4'], what: 'MP4 video' },
+  DOCUMENT: { kind: 'document', types: ['application/pdf'], what: 'PDF' },
+} as const;
+export type HeaderFileFormat = keyof typeof HEADER_FILES;
+export const isHeaderFile = (format: string | undefined): format is HeaderFileFormat => format !== undefined && Object.hasOwn(HEADER_FILES, format);
+
+export interface HeaderMedia {
+  id: string;
+  fileName?: string | undefined;
+}
+
+/** Downloads the file a template was made with, from the link Meta shows for it. Null when there is none. */
+export async function downloadHeaderSample(format: HeaderFileFormat, link: string | null | undefined): Promise<{ body: Buffer; mimeType: string } | null> {
+  if (!link || !URL.canParse(link)) return null;
+  const url = new URL(link);
+  // Only Meta's own file servers.
+  if (url.protocol !== 'https:' || !/\.(whatsapp\.net|fbcdn\.net|fbsbx\.com)$/.test(url.hostname)) return null;
+  const { kind, types } = HEADER_FILES[format];
+  try {
+    const res = await fetch(url.href, { signal: AbortSignal.timeout(60_000), redirect: 'error' });
+    if (!res.ok || Number(res.headers.get('content-length') ?? 0) > MEDIA_LIMITS[kind]) return null;
+    const body = Buffer.from(await res.arrayBuffer());
+    if (!body.length || body.length > MEDIA_LIMITS[kind]) return null;
+    return { body, mimeType: format === 'IMAGE' && body[0] === 0x89 ? 'image/png' : types[0] };
+  } catch (err) {
+    logger.warn({ err }, 'Could not download a template header file');
+    return null;
+  }
+}
+
+/** Files already uploaded for sending. Meta keeps them 30 days; ours are used again for a week. */
+const savedMedia = new Map<string, { media: HeaderMedia; until: number }>();
+
+/** The template's own header file, ready to send, so nobody has to choose it for every message. */
+export async function savedHeaderMedia(templateName: string, format: HeaderFileFormat, link: string | null | undefined): Promise<HeaderMedia | null> {
+  if (!link || !URL.canParse(link)) return null;
+  // The rest of the link is a signature that changes; the path names the file.
+  const key = `${templateName} ${new URL(link).pathname}`;
+  const saved = savedMedia.get(key);
+  if (saved && saved.until > Date.now()) return saved.media;
+  const file = await downloadHeaderSample(format, link);
+  if (!file) return null;
+  const fileName = `${templateName}.${file.mimeType.split('/')[1]}`;
+  const up = await uploadMedia(file.body, file.mimeType, fileName);
+  if (!up.ok) return null;
+  const media = { id: up.mediaId, fileName };
+  savedMedia.set(key, { media, until: Date.now() + 7 * 86_400_000 });
+  return media;
+}
+
+/** The header part of a template message whose header is a file already uploaded to Meta. */
+export function headerFileComponent(format: HeaderFileFormat, media: HeaderMedia) {
+  const { kind } = HEADER_FILES[format];
+  return {
+    type: 'header',
+    parameters: [{ type: kind, [kind]: { id: media.id, ...(kind === 'document' && media.fileName && { filename: media.fileName }) } }],
+  };
+}
+
 export function sendMedia(to: string, kind: MediaKind, mediaId: string, caption?: string, fileName?: string): Promise<SendResult> {
   const media: Record<string, string> = { id: mediaId };
   if (caption && kind !== 'audio') media.caption = caption;
@@ -139,6 +220,9 @@ export interface ChatTemplate {
   language: string;
   category: string;
   header: string | null;
+  /** The header is a file. A message without its own file takes the one at `headerFileUrl`. */
+  headerFile: HeaderFileFormat | null;
+  headerFileUrl: string | null;
   body: string;
   footer: string | null;
   /** How many {{n}} the body needs. */
@@ -147,11 +231,11 @@ export interface ChatTemplate {
   linkButtonIndex: number | null;
   linkButtonUrl: string | null;
   buttons: string[];
-  /** false: a media header or header variables, which this inbox cannot fill. */
+  /** false: header variables or a location header, which this inbox cannot fill. */
   supported: boolean;
 }
 
-type MetaComponent = { type: string; format?: string; text?: string; buttons?: { type: string; text?: string; url?: string }[] };
+type MetaComponent = { type: string; format?: string; text?: string; example?: { header_handle?: string[] }; buttons?: { type: string; text?: string; url?: string }[] };
 type MetaTemplate = { name: string; language: string; status: string; category: string; components?: MetaComponent[] };
 
 const paramCount = (text: string) => {
@@ -187,13 +271,15 @@ export async function listChatTemplates(): Promise<{ ok: true; templates: ChatTe
       language: t.language,
       category: t.category,
       header: headerText,
+      headerFile: isHeaderFile(header?.format) ? header.format : null,
+      headerFileUrl: (isHeaderFile(header?.format) && header.example?.header_handle?.[0]) || null,
       body,
       footer: comps.find((c) => c.type === 'FOOTER')?.text ?? null,
       bodyParams: paramCount(body),
       linkButtonIndex: linkIndex >= 0 ? linkIndex : null,
       linkButtonUrl: linkIndex >= 0 ? (buttons[linkIndex]?.url ?? null) : null,
       buttons: buttons.map((b) => b.text ?? '').filter(Boolean),
-      supported: !header || (header.format === 'TEXT' && paramCount(headerText ?? '') === 0),
+      supported: !header || isHeaderFile(header.format) || (header.format === 'TEXT' && paramCount(headerText ?? '') === 0),
     });
   }
   return { ok: true, templates };
@@ -202,8 +288,9 @@ export async function listChatTemplates(): Promise<{ ok: true; templates: ChatTe
 export const fillTemplate = (text: string, params: string[]) =>
   text.replace(/\{\{\s*(\d+)\s*\}\}/g, (all, n) => params[Number(n) - 1] ?? all);
 
-export function sendTemplate(to: string, t: ChatTemplate, bodyParams: string[], linkParam?: string): Promise<SendResult> {
+export function sendTemplate(to: string, t: ChatTemplate, bodyParams: string[], linkParam?: string, media?: HeaderMedia): Promise<SendResult> {
   const components: Record<string, unknown>[] = [];
+  if (t.headerFile && media) components.push(headerFileComponent(t.headerFile, media));
   if (bodyParams.length > 0) components.push({ type: 'body', parameters: bodyParams.map((text) => ({ type: 'text', text })) });
   if (t.linkButtonIndex !== null && linkParam) {
     components.push({ type: 'button', sub_type: 'url', index: String(t.linkButtonIndex), parameters: [{ type: 'text', text: linkParam }] });

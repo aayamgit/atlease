@@ -1,5 +1,7 @@
 /** WhatsApp templates: the shapes, the three the app sends, and helpers shared by the list and the form. */
 
+import { isHeaderFile, type HeaderFile } from '@/components/whatsapp-file-field';
+
 export type Button =
   | { type: 'URL'; text: string; url: string; example?: string }
   | { type: 'QUICK_REPLY'; text: string }
@@ -9,7 +11,13 @@ export type Form = {
   name: string;
   language: string;
   category: 'UTILITY' | 'MARKETING';
+  headerFormat: 'TEXT' | HeaderFile;
+  /** Text header. */
   header: string;
+  /** File header: what Meta gave for the uploaded sample, its name, and a link to show it here. */
+  headerHandle: string;
+  headerFileName: string;
+  headerUrl: string;
   body: string;
   bodyExamples: string[];
   footer: string;
@@ -20,7 +28,7 @@ export type MetaComponent = {
   type: string;
   format?: string;
   text?: string;
-  example?: { body_text?: string[][] };
+  example?: { body_text?: string[][]; header_handle?: string[] };
   buttons?: { type: string; text?: string; url?: string; phone_number?: string; example?: string[] }[];
 };
 export type Template = {
@@ -33,7 +41,7 @@ export type Template = {
   components: MetaComponent[];
 };
 
-export const EMPTY: Form = { name: '', language: 'en', category: 'UTILITY', header: '', body: '', bodyExamples: [], footer: '', buttons: [] };
+export const EMPTY: Form = { name: '', language: 'en', category: 'UTILITY', headerFormat: 'TEXT', header: '', headerHandle: '', headerFileName: '', headerUrl: '', body: '', bodyExamples: [], footer: '', buttons: [] };
 export const SITE = 'https://www.atlease.co.in';
 
 /** The three templates the Atlease app sends. Same names and variable order as the API code. */
@@ -88,23 +96,34 @@ export function fitsForm(t: Template): boolean {
   return (
     t.category !== 'AUTHENTICATION' &&
     t.components.every((c) => ['HEADER', 'BODY', 'FOOTER', 'BUTTONS'].includes(c.type)) &&
-    (!header || (header.format === 'TEXT' && !header.text?.includes('{{'))) &&
+    (!header || isHeaderFile(header.format) || (header.format === 'TEXT' && !header.text?.includes('{{'))) &&
     // Named variables ({{first_name}}) are not supported by the form.
     !/\{\{(?!\s*\d+\s*\}\})/.test(bodyOf(t)) &&
     buttonsOf(t).every((b) => ['URL', 'QUICK_REPLY', 'PHONE_NUMBER'].includes(b.type))
   );
 }
 
+export const canSend = (t: Template) => fitsForm(t) && t.status === 'APPROVED';
 export const canEdit = (t: Template) => fitsForm(t) && ['APPROVED', 'REJECTED', 'PAUSED'].includes(t.status);
+
+/** The header's file type, or null when the header is text or missing. */
+export function headerFileOf(t: Template): HeaderFile | null {
+  const format = partOf(t, 'HEADER')?.format;
+  return isHeaderFile(format) ? format : null;
+}
 
 /** A template from Meta as form values, with the samples it was reviewed with. */
 export function toForm(t: Template): Form {
   const samples = partOf(t, 'BODY')?.example?.body_text?.[0] ?? [];
+  const file = headerFileOf(t);
   return {
+    ...EMPTY,
     name: t.name,
     language: t.language,
     category: t.category === 'MARKETING' ? 'MARKETING' : 'UTILITY',
+    headerFormat: file ?? 'TEXT',
     header: partOf(t, 'HEADER')?.text ?? '',
+    headerUrl: (file && partOf(t, 'HEADER')?.example?.header_handle?.[0]) || '',
     body: bodyOf(t),
     bodyExamples: variablesOf(bodyOf(t)).map((_, i) => samples[i] ?? ''),
     footer: partOf(t, 'FOOTER')?.text ?? '',
@@ -128,6 +147,8 @@ export function sendPayload(t: Template) {
   const vars = variablesOf(bodyOf(t));
   const link = buttonsOf(t).findIndex((b) => b.type === 'URL' && b.url?.includes('{{'));
   const components: unknown[] = [];
+  const file = headerFileOf(t)?.toLowerCase();
+  if (file) components.push({ type: 'header', parameters: [{ type: file, [file]: { link: 'https://example.com/your-file' } }] });
   if (vars.length) components.push({ type: 'body', parameters: vars.map((v, i) => ({ type: 'text', text: samples[i] ?? `value ${v}` })) });
   if (link >= 0) components.push({ type: 'button', sub_type: 'url', index: String(link), parameters: [{ type: 'text', text: 'abc123xyz' }] });
   return {

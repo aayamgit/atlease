@@ -250,7 +250,7 @@ describe('WhatsApp replies', () => {
     const templates = (await api().get('/v1/platform/whatsapp/inbox/templates').set(bearer(admin.accessToken)).expect(200)).body.data;
     expect(templates.map((t: { name: string; supported: boolean }) => [t.name, t.supported])).toEqual([
       ['payment_reminder', true],
-      ['promo_photo', false],
+      ['promo_photo', true],
     ]);
 
     const phone = nextPhone();
@@ -271,6 +271,26 @@ describe('WhatsApp replies', () => {
         ],
       },
     });
+    // A photo header needs its photo with every message.
+    const photo = { name: 'promo_photo', params: [] };
+    await send(photo).expect(400);
+    const sent = (await send({ ...photo, media: { id: '777', fileName: 'room.jpg' } }).expect(201)).body.data;
+    expect(sent.message.text).toBe('📷 Photo\n\nOffer');
+    expect(calls.at(-1)!.json.template.components).toEqual([{ type: 'header', parameters: [{ type: 'image', image: { id: '777' } }] }]);
+
+    // Bulk: each number gets its own values and result; a bad or repeated one stops nobody.
+    const [a, b] = [nextPhone(), nextPhone()];
+    const before = calls.filter((c) => c.url.endsWith('/messages')).length;
+    const bulk = (body: Record<string, unknown>) => api().post('/v1/platform/whatsapp/inbox/bulk').set(bearer(admin.accessToken)).send({ name: 'payment_reminder', language: 'en', ...body });
+    const to = (p: string, name: string) => ({ phone: p, params: [name, '6,500'], linkParam: 'abc' });
+    const { results } = (await bulk({ recipients: [to(a, 'Asha'), to('12', 'Bad'), to(a, 'Again'), { phone: b, params: ['Binu'] }, to(b, 'Never')] }).expect(200)).body.data;
+    expect(results.map((r: { ok: boolean }) => r.ok)).toEqual([true, false, false, false, false]);
+    const bulkSends = calls.filter((c) => c.url.endsWith('/messages')).slice(before);
+    expect(bulkSends).toHaveLength(1);
+    expect(bulkSends[0]!.json).toMatchObject({ to: a.slice(1), template: { components: [{ parameters: [{ text: 'Asha' }, { text: '6,500' }] }, {}] } });
+    await bulk({ recipients: [] }).expect(400);
+    await bulk({ recipients: Array.from({ length: 21 }, () => to(a, 'x')) }).expect(400);
+
     // Not written yet, so free text stays closed.
     const chat = (await api().get(`/v1/platform/whatsapp/inbox/chats/${res.chatId}/messages`).set(bearer(admin.accessToken)).expect(200)).body.data.chat;
     expect(chat.canReply).toBe(false);

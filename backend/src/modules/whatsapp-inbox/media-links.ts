@@ -43,6 +43,21 @@ export function uploadLink(chatId: string, userId: string): string | null {
   return `${base()}/upload/${chatId}?uid=${userId}&exp=${exp}&sig=${sign(`upload:${chatId}:${userId}:${exp}`)}`;
 }
 
+/** A file for a template's header: `sample` is what Meta reviews, `send` goes out in a message. */
+export type TemplateFileUse = 'sample' | 'send';
+
+/** A link to hand Meta one template file, for 10 minutes. */
+export function templateFileLink(use: TemplateFileUse): string | null {
+  if (!linksAvailable()) return null;
+  const exp = now() + 600;
+  return `${base()}/template-file/${use}?exp=${exp}&sig=${sign(`template-file:${use}:${exp}`)}`;
+}
+
+export function validTemplateFileLink(use: string, exp: unknown, sig: unknown): use is TemplateFileUse {
+  const e = Number(exp);
+  return (use === 'sample' || use === 'send') && Number.isInteger(e) && e > now() && typeof sig === 'string' && same(sig, sign(`template-file:${use}:${e}`));
+}
+
 export function validUploadLink(chatId: string, userId: unknown, exp: unknown, sig: unknown): boolean {
   const e = Number(exp);
   return (

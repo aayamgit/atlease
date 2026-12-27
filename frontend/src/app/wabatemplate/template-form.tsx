@@ -1,9 +1,10 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { HEADER_FILES, HeaderFilePreview, WhatsAppFileField } from '@/components/whatsapp-file-field';
 import { adminApi as api } from '@/lib/admin-client';
 import { saveDraft } from './draft';
-import { EMPTY, fill, LANGUAGES, languageName, PRESETS, SITE, variablesOf, type Button, type Form } from './templates';
+import { fill, LANGUAGES, languageName, PRESETS, SITE, variablesOf, type Button, type Form } from './templates';
 
 export const input =
   'w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600';
@@ -26,7 +27,8 @@ export function Preview({ form }: { form: Form }) {
   return (
     <div className="min-h-64 rounded bg-[#E5DDD5] p-4">
       <div className="max-w-sm rounded-lg rounded-tl-none bg-white p-3 text-sm shadow-sm">
-        {form.header && <p className="mb-1 font-bold wrap-anywhere">{form.header}</p>}
+        {form.headerFormat !== 'TEXT' && <HeaderFilePreview format={form.headerFormat} url={form.headerUrl} fileName={form.headerFileName} />}
+        {form.headerFormat === 'TEXT' && form.header && <p className="mb-1 font-bold wrap-anywhere">{form.header}</p>}
         <p className="whitespace-pre-wrap wrap-anywhere">
           {form.body ? formatted(fill(form.body, form.bodyExamples)) : <span className="text-slate-500">Your message shows here</span>}
         </p>
@@ -62,19 +64,6 @@ function DetailsStep({ form, setForm, onNext, onCancel }: { form: Form; setForm:
       className="mx-auto flex w-full max-w-3xl flex-col gap-3"
     >
       <section className="flex flex-col gap-5 rounded border border-slate-200 bg-white p-4 sm:p-5">
-        <div>
-          <p className={title}>Ready templates</p>
-          <p className={hint}>The three messages the atLease app sends. Pick one to fill everything, or start empty.</p>
-          <div className="flex flex-wrap gap-2">
-            {PRESETS.map((p) => (
-              <button key={p.label} type="button" aria-pressed={form.name === p.form.name} onClick={() => setForm(p.form)}
-                className="rounded border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-800 hover:bg-indigo-100 aria-pressed:border-[#1F2266] aria-pressed:bg-[#1F2266] aria-pressed:text-white">
-                {p.label}
-              </button>
-            ))}
-            <button type="button" onClick={() => setForm(EMPTY)} className="rounded border border-slate-300 px-3 py-1.5 text-sm font-semibold hover:bg-slate-50">Start empty</button>
-          </div>
-        </div>
         <div>
           <label className={title} htmlFor="t-name">Template name</label>
           <p className={hint} id="t-name-hint">Small letters, numbers and _ only. It cannot be changed later.</p>
@@ -219,7 +208,8 @@ const Optional = () => <span className="ml-1 rounded-full bg-indigo-50 px-2 py-0
 export function TemplateForm({ initial, editId, onDone, onCancel }: { initial: Form; editId?: string; onDone: (message: string) => void; onCancel: () => void }) {
   const [form, setForm] = useState<Form>(initial);
   const [step, setStep] = useState<1 | 2>(editId ? 2 : 1);
-  const [withHeader, setWithHeader] = useState(Boolean(initial.header));
+  const [withHeader, setWithHeader] = useState(initial.headerFormat !== 'TEXT' || Boolean(initial.header));
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const vars = variablesOf(form.body);
@@ -228,18 +218,34 @@ export function TemplateForm({ initial, editId, onDone, onCancel }: { initial: F
 
   const go = (to: 1 | 2) => {
     setError('');
-    setWithHeader(Boolean(form.header));
+    setWithHeader(form.headerFormat !== 'TEXT' || Boolean(form.header));
     setStep(to);
     window.scrollTo({ top: 0 });
   };
+  // An edit may keep the file Meta already has.
+  const keepsFile = Boolean(editId) && form.headerFormat === initial.headerFormat;
+  const noFile = { headerHandle: '', headerFileName: '', headerUrl: '' };
+
+  function pickHeader(choice: 'NONE' | Form['headerFormat']) {
+    setWithHeader(choice !== 'NONE');
+    const headerFormat = choice === 'NONE' ? 'TEXT' : choice;
+    if (headerFormat === form.headerFormat) return choice === 'NONE' && setForm({ ...form, header: '' });
+    setForm({ ...form, ...noFile, header: '', headerFormat, ...(editId && headerFormat === initial.headerFormat && { headerUrl: initial.headerUrl }) });
+  }
+
   const setBody = (body: string) => setForm({ ...form, body, bodyExamples: variablesOf(body).map((_, i) => form.bodyExamples[i] ?? '') });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (form.headerFormat !== 'TEXT' && !form.headerHandle && !keepsFile) {
+      setError(`Choose a sample ${HEADER_FILES[form.headerFormat].name} for the header.`);
+      window.scrollTo({ top: 0 });
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      const payload = { ...form, header: form.header || undefined, footer: form.footer || undefined };
+      const payload = { ...form, headerUrl: undefined, headerFileName: undefined, headerHandle: form.headerHandle || undefined, header: form.header || undefined, footer: form.footer || undefined };
       if (editId) {
         await api.put(`/v1/platform/whatsapp/templates/${encodeURIComponent(editId)}`, payload);
         onDone(`"${form.name}" is changed and sent to Meta for review.`);
@@ -283,11 +289,11 @@ export function TemplateForm({ initial, editId, onDone, onCancel }: { initial: F
           <p className="mr-auto text-sm wrap-anywhere"><b>{form.name}</b> · {languageName(form.language)} · {form.category === 'UTILITY' ? 'Utility' : 'Marketing'}</p>
           {!editId && (
             <button type="button" className={quiet}
-              onClick={() => (saveDraft(form) ? onDone(`"${form.name}" is saved as a draft on this browser.`) : setError('This browser did not let the draft be saved.'))}>
+              onClick={() => (saveDraft({ ...form, ...noFile }) ? onDone(`"${form.name}" is saved as a draft on this browser.${form.headerHandle ? ' Choose the header file again when you continue.' : ''}`) : setError('This browser did not let the draft be saved.'))}>
               Save as draft
             </button>
           )}
-          <button disabled={busy} className="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
+          <button disabled={busy || uploading} className="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
             {busy ? 'Sending to Meta…' : 'Submit to Meta'}
           </button>
         </div>
@@ -305,20 +311,31 @@ export function TemplateForm({ initial, editId, onDone, onCancel }: { initial: F
           <div className="flex min-w-0 flex-col gap-7">
             <div>
               <p className={title}>Header <Optional /></p>
-              <p className={hint}>A short bold title above the message. Meta does not allow emojis here.</p>
-              <div className="flex gap-2">
-                {[false, true].map((on) => (
-                  <button key={String(on)} type="button" aria-pressed={withHeader === on}
-                    onClick={() => {
-                      setWithHeader(on);
-                      if (!on) setForm({ ...form, header: '' });
-                    }}
+              <p className={hint}>A bold title, photo, video or PDF above the message.</p>
+              <div className="flex flex-wrap gap-2">
+                {([['NONE', 'None'], ['TEXT', 'Text'], ['IMAGE', 'Photo'], ['VIDEO', 'Video'], ['DOCUMENT', 'PDF']] as const).map(([value, name]) => (
+                  <button key={value} type="button" disabled={uploading} aria-pressed={value === 'NONE' ? !withHeader : withHeader && form.headerFormat === value} onClick={() => pickHeader(value)}
                     className="rounded bg-slate-100 px-3 py-1.5 text-sm font-semibold hover:bg-slate-200 aria-pressed:bg-[#1F2266] aria-pressed:text-white">
-                    {on ? 'Text' : 'None'}
+                    {name}
                   </button>
                 ))}
               </div>
-              {withHeader && <input className={`${input} mt-2`} required maxLength={60} aria-label="Header text" placeholder="Header text" value={form.header} onChange={(e) => setForm({ ...form, header: e.target.value })} />}
+              {withHeader && form.headerFormat === 'TEXT' && (
+                <>
+                  <input className={`${input} mt-2`} required maxLength={60} aria-label="Header text" placeholder="Header text" value={form.header} onChange={(e) => setForm({ ...form, header: e.target.value })} />
+                  <p className="mt-1 text-xs text-slate-600">Meta does not allow emojis here. {form.header.length}/60</p>
+                </>
+              )}
+              {form.headerFormat !== 'TEXT' && (
+                <div className="mt-2">
+                  <WhatsAppFileField key={form.headerFormat} format={form.headerFormat} use="sample" fileName={form.headerFileName || (keepsFile && !form.headerHandle ? 'The current file stays' : '')} onBusy={setUploading}
+                    onUploaded={(f) => {
+                      setError('');
+                      setForm((cur) => ({ ...cur, headerHandle: f?.id ?? '', headerFileName: f?.fileName ?? '', headerUrl: f?.localUrl ?? (keepsFile ? initial.headerUrl : '') }));
+                    }} />
+                  <p className="mt-1 text-xs text-slate-600">This is a sample for Meta&apos;s review. Each message can carry a different file.</p>
+                </div>
+              )}
             </div>
 
             <BodyEditor value={form.body} onChange={setBody} />
