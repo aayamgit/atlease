@@ -55,6 +55,7 @@ function Frame({ site, base, children }: { site: PublicSiteDTO; base: string; ch
               </a>
             ))}
           </nav>
+          <p>Online payments on this website are processed securely by Cashfree Payments.</p>
           <p>
             © {site.name}. Website and payments software by{' '}
             <a href="https://www.atlease.co.in" className="underline">
@@ -68,13 +69,13 @@ function Frame({ site, base, children }: { site: PublicSiteDTO; base: string; ch
   );
 }
 
-type SitePageProps = { params: SiteParams; children: (site: PublicSiteDTO) => ReactNode };
+type SitePageProps = { params: SiteParams; children: (site: PublicSiteDTO, base: string) => ReactNode };
 
 async function SiteContent({ params, children }: SitePageProps) {
   const { site, base } = await getSite(params);
   return (
     <Frame site={site} base={base}>
-      {children(site)}
+      {children(site, base)}
     </Frame>
   );
 }

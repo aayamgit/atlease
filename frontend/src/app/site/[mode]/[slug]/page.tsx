@@ -19,11 +19,11 @@ const ROOM_NAMES: Record<RoomType, string> = {
 export default function SiteHome({ params }: { params: SiteParams }) {
   return (
     <SitePage params={params}>
-      {(site) => (
+      {(site, base) => (
         <div className="mx-auto grid max-w-5xl gap-12 px-5 py-10">
           <div>
             <h1 className="text-3xl font-extrabold sm:text-4xl">{site.name}</h1>
-            <p className="mt-2 text-lg text-slate-600">Rooms on monthly rent. Pay online by UPI and get your receipt at once.</p>
+            <p className="mt-2 text-lg text-slate-600">Rooms on monthly rent. Pay online by UPI through Cashfree Payments and get your receipt at once.</p>
           </div>
           {site.hostels.length === 0 ? <p className="text-slate-600">Our rooms and prices will be here soon.</p> : null}
           {site.hostels.map((h) => (
@@ -70,6 +70,28 @@ export default function SiteHome({ params }: { params: SiteParams }) {
               ) : null}
             </section>
           ))}
+          <section className="grid gap-3 rounded-2xl bg-[#EEF1F9] p-6 text-slate-700">
+            <h2 className="text-2xl font-bold text-[#16194A]">Online payments</h2>
+            <p>
+              Residents pay rent, caution money and other hostel charges online with GPay, PhonePe, Paytm or any UPI app. Payments are processed securely by{' '}
+              <b>Cashfree Payments</b>, in Indian Rupees (INR). You pay from the link we send you, and the receipt is made once the payment is confirmed.
+            </p>
+            <p>
+              Before you pay, please read our{' '}
+              <a className="font-semibold text-[#4F57D6] underline" href={`${base}/terms`}>
+                Terms &amp; conditions
+              </a>
+              ,{' '}
+              <a className="font-semibold text-[#4F57D6] underline" href={`${base}/refund`}>
+                Refunds &amp; cancellations
+              </a>{' '}
+              and{' '}
+              <a className="font-semibold text-[#4F57D6] underline" href={`${base}/privacy`}>
+                Privacy policy
+              </a>
+              .
+            </p>
+          </section>
           <section>
             <h2 className="mb-4 text-2xl font-bold">Contact us</h2>
             <ContactDetails site={site} />
