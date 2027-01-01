@@ -1,6 +1,6 @@
 import { formatINR, HOSTEL_CATEGORY_LABELS, ROOM_TYPE_CAPACITY, UNIT_TYPE_LABELS, type PublicSiteDTO } from '@atlease/shared';
 import type { Metadata } from 'next';
-import { ContactDetails, getSite, SitePage, type SiteParams } from './site';
+import { ContactDetails, getSite, POWERED_BY, SitePage, type SiteParams } from './site';
 
 export async function generateMetadata({ params }: { params: SiteParams }): Promise<Metadata> {
   const { site } = await getSite(params);
@@ -26,10 +26,11 @@ function bookLink(hostel: Hostel, room: Hostel['rooms'][number]): string | null 
 export default function SiteHome({ params }: { params: SiteParams }) {
   return (
     <SitePage params={params}>
-      {(site, base) => (
+      {(site, base, main) => (
         <div className="mx-auto grid max-w-5xl gap-12 px-5 py-10">
           <div>
             <h1 className="text-3xl font-extrabold sm:text-4xl">{site.name}</h1>
+            {main ? <p className="mt-1 text-lg font-bold text-[#4F57D6]">{POWERED_BY}</p> : null}
             <p className="mt-2 text-lg text-slate-600">Rooms on monthly rent. Pay online by UPI through Cashfree Payments and get your receipt at once.</p>
           </div>
           {site.hostels.length === 0 ? <p className="text-slate-600">Our rooms and prices will be here soon.</p> : null}

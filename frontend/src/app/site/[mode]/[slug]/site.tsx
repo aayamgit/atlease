@@ -31,6 +31,8 @@ export async function getSite(params: SiteParams): Promise<{ site: PublicSiteDTO
   return { site, base: base(slug), main: mode === 'main' };
 }
 
+export const POWERED_BY = 'Powered by atLease : Hostel/PG management app';
+
 /** Full page with the business's name on top and its policy links below. */
 function Frame({ site, base, main, children }: { site: PublicSiteDTO; base: string; main: boolean; children: ReactNode }) {
   const home = main ? '/' : base || '/';
@@ -47,7 +49,7 @@ function Frame({ site, base, main, children }: { site: PublicSiteDTO; base: stri
         <nav className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-4">
           <a href={home}>
             <span className="block text-xl font-extrabold">{site.name}</span>
-            {main ? <span className="block text-xs font-medium text-white/80">Powered by atLease - Hostel/PG management app</span> : null}
+            {main ? <span className="block text-sm font-semibold text-[#FCD34D]">{POWERED_BY}</span> : null}
           </a>
           <a href={`${base}/contact`} className="rounded-lg bg-[#FCD34D] px-4 py-2 text-sm font-bold text-[#1F2266]">
             Contact us
@@ -78,13 +80,13 @@ function Frame({ site, base, main, children }: { site: PublicSiteDTO; base: stri
   );
 }
 
-type SitePageProps = { params: SiteParams; children: (site: PublicSiteDTO, base: string) => ReactNode };
+type SitePageProps = { params: SiteParams; children: (site: PublicSiteDTO, base: string, main: boolean) => ReactNode };
 
 async function SiteContent({ params, children }: SitePageProps) {
   const { site, base, main } = await getSite(params);
   return (
     <Frame site={site} base={base} main={main}>
-      {children(site, base)}
+      {children(site, base, main)}
     </Frame>
   );
 }
