@@ -1,15 +1,9 @@
 'use client';
 
-import { formatINR, upiLink, type UpiAppId, type UpiClaimStateDTO, type UpiDirectDTO } from '@atlease/shared';
+import { formatINR, type UpiClaimStateDTO, type UpiDirectDTO } from '@atlease/shared';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/client';
 
-const APPS: ReadonlyArray<{ id: UpiAppId; name: string }> = [
-  { id: 'gpay', name: 'GPay' },
-  { id: 'phonepe', name: 'PhonePe' },
-  { id: 'paytm', name: 'Paytm' },
-  { id: 'any', name: 'Other UPI app' },
-];
 const primary = 'w-full rounded-xl bg-[#1F2266] px-4 py-3.5 text-base font-bold text-white hover:bg-[#191b55] disabled:opacity-50';
 const messageOf = (err: unknown) => (err instanceof ApiError ? err.message : 'Please try again.');
 
@@ -26,7 +20,11 @@ async function sendScreenshot(base: string, file: File): Promise<void> {
   throw new ApiError(res.status, 'UPLOAD_FAILED', json?.error?.message ?? 'The screenshot could not be sent.');
 }
 
-/** Pay straight to the hostel's UPI ID in the tenant's own app, then say so. The hostel approves it. */
+/**
+ * Pay straight to the hostel's UPI ID in the tenant's own app, then say so. The hostel approves it.
+ * The ID is copied by hand: GPay, PhonePe and Paytm refuse payments opened from a web link that is
+ * not signed by a bank or payment gateway.
+ */
 export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDirectDTO; amount: number; reload: () => Promise<void> }) {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,29 +58,28 @@ export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDi
   return (
     <section className="grid gap-4 rounded-2xl bg-white p-5">
       <div className="grid gap-2">
-        <p className="font-bold text-[#16194A]">1. Choose your app and pay {formatINR(amount)}</p>
-        <div className="grid grid-cols-2 gap-2">
-          {APPS.map((a) => (
-            <a
-              key={a.id}
-              href={upiLink(a.id, upi, amount)}
-              className="rounded-xl border-2 border-slate-200 px-3 py-3.5 text-center font-bold text-[#16194A] hover:border-[#1F2266]">
-              {a.name}
-            </a>
-          ))}
-        </div>
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-[#EEF1F9] p-3">
-          <span className="min-w-0 text-sm break-words text-slate-700">
-            App did not open? Pay to <b>{upi.vpa}</b> ({upi.payeeName}) and write <b>{upi.note}</b> in the note.
-          </span>
-          <button type="button" onClick={() => void copy()} className="shrink-0 rounded-lg bg-white px-3 py-2 text-sm font-bold text-[#1F2266]">
-            {copied ? 'Copied' : 'Copy'}
+        <p className="font-bold text-[#16194A]">1. Copy the UPI ID</p>
+        <div className="grid gap-3 rounded-xl bg-[#EEF1F9] p-4">
+          <div>
+            <p className="text-lg font-bold break-all text-[#16194A]">{upi.vpa}</p>
+            <p className="text-sm text-slate-600">{upi.payeeName}</p>
+          </div>
+          <button type="button" onClick={() => void copy()} className="w-full rounded-xl border-2 border-[#1F2266] bg-white px-4 py-3 font-bold text-[#1F2266]">
+            {copied ? 'Copied ✓' : 'Copy UPI ID'}
           </button>
         </div>
       </div>
 
       <div className="grid gap-2">
-        <p className="font-bold text-[#16194A]">2. Come back here after paying</p>
+        <p className="font-bold text-[#16194A]">2. Pay {formatINR(amount)} in your UPI app</p>
+        <p className="text-slate-600">
+          Open GPay, PhonePe, Paytm or any UPI app. Choose <b>Pay to UPI ID</b>, paste the ID and pay <b>{formatINR(amount)}</b>. Write <b>{upi.note}</b> in the
+          note.
+        </p>
+      </div>
+
+      <div className="grid gap-2">
+        <p className="font-bold text-[#16194A]">3. Come back here after paying</p>
         <label className="grid gap-1 text-sm text-slate-600">
           Payment screenshot (optional)
           <input

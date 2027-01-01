@@ -34,7 +34,7 @@
     },
     "android": {
       "package": "com.atlease.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#1B1C5A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

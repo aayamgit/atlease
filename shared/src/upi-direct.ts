@@ -55,23 +55,3 @@ export interface UpiClaimDTO {
   hasScreenshot: boolean;
   createdAt: string;
 }
-
-export type UpiAppId = 'gpay' | 'phonepe' | 'paytm' | 'any';
-const UPI_SCHEMES: Record<UpiAppId, string> = {
-  gpay: 'tez://upi/pay',
-  phonepe: 'phonepe://pay',
-  paytm: 'paytmmp://pay',
-  any: 'upi://pay',
-};
-
-/** Opens a UPI app with the ID, amount (paise) and note filled in. */
-export function upiLink(app: UpiAppId, to: UpiDirectDTO, amount: number): string {
-  const q = [
-    `pa=${to.vpa}`,
-    `pn=${encodeURIComponent(to.payeeName)}`,
-    `am=${(amount / 100).toFixed(2)}`,
-    'cu=INR',
-    `tn=${encodeURIComponent(to.note)}`,
-  ];
-  return `${UPI_SCHEMES[app]}?${q.join('&')}`;
-}

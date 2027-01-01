@@ -1,4 +1,4 @@
-import { todayISO, upiLink, type InvitePaymentDTO, type UpiClaimDTO } from '@atlease/shared';
+import { todayISO, type InvitePaymentDTO, type UpiClaimDTO } from '@atlease/shared';
 import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
@@ -35,12 +35,6 @@ async function owingTenant() {
 const pageOf = async (pay: string) => (await api().get(pay).expect(200)).body.data as InvitePaymentDTO;
 
 describe('paying straight to the hostel’s UPI ID', () => {
-  it('writes links UPI apps understand', () => {
-    const to = { vpa: 'a.b@ybl', payeeName: 'Mayank P', note: 'Juhi 407' };
-    expect(upiLink('any', to, 1_000)).toBe('upi://pay?pa=a.b@ybl&pn=Mayank%20P&am=10.00&cu=INR&tn=Juhi%20407');
-    expect(upiLink('phonepe', to, 1_050_050)).toContain('phonepe://pay?pa=a.b@ybl&pn=Mayank%20P&am=10500.50');
-  });
-
   it('records nothing until the owner approves, and then exactly once', async () => {
     const t = await owingTenant();
     expect(await pageOf(t.pay)).toMatchObject({ upi: null, upiClaim: null });
