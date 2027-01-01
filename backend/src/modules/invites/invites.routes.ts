@@ -24,10 +24,12 @@ import {
   listInvites,
   sendInviteOnWhatsApp,
   sendInviteOtp,
+  inviteUrl,
   submitInvite,
   uploadInviteDocument,
 } from './invites.service';
 import { confirmInviteCash, createInviteOrder, getInvitePayment, requestInviteCash, submittedInvite, verifyInviteOrder } from './invite-payment';
+import { checkPageLink, createPageLink } from '../billing/payment-page';
 import { upiClaimPageRouter } from '../upi/upi.routes';
 
 /** Mounted at /v1/hostels/:hostelId/invites behind loadHostel. */
@@ -97,6 +99,16 @@ publicInvitesRouter.post(
 publicInvitesRouter.post('/:token/submit', limiter(20, 15), async (req, res) => {
   const input = parse(submitInviteSchema, req.body);
   res.status(201).json({ data: await submitInvite(String(req.params.token), input) });
+});
+
+/** Pay on Cashfree's own page, and what became of it. */
+publicInvitesRouter.post('/:token/payment/cashfree-link', limiter(10, 15), async (req, res) => {
+  const token = String(req.params.token);
+  res.status(201).json({ data: await createPageLink(await submittedInvite(token), `${inviteUrl(token)}?paid=1`) });
+});
+
+publicInvitesRouter.post('/:token/payment/cashfree-link/check', limiter(60, 15), async (req, res) => {
+  res.json({ data: await checkPageLink(await submittedInvite(String(req.params.token))) });
 });
 
 /** Paid straight to the hostel's UPI ID. */

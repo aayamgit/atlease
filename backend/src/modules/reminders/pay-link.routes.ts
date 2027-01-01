@@ -3,9 +3,9 @@ import { Router } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { env } from '../../config/env';
 import { parse } from '../../lib/validate';
-import { confirmPageCash, createPageOrder, getPaymentPage, requestPageCash, verifyPageOrder } from '../billing/payment-page';
+import { checkPageLink, confirmPageCash, createPageLink, createPageOrder, getPaymentPage, requestPageCash, verifyPageOrder } from '../billing/payment-page';
 import { upiClaimPageRouter } from '../upi/upi.routes';
-import { resolvePayLink } from './reminders.service';
+import { payLinkUrl, resolvePayLink } from './reminders.service';
 
 const limiter = (limit: number, windowMinutes: number) =>
   rateLimit({
@@ -31,6 +31,16 @@ publicPayRouter.post('/:token/orders', limiter(10, 15), async (req, res) => {
 
 publicPayRouter.post('/:token/orders/:orderId/verify', limiter(30, 15), async (req, res) => {
   res.json({ data: await verifyPageOrder(await resolvePayLink(String(req.params.token)), String(req.params.orderId)) });
+});
+
+/** Pay on Cashfree's own page, and what became of it. */
+publicPayRouter.post('/:token/cashfree-link', limiter(10, 15), async (req, res) => {
+  const token = String(req.params.token);
+  res.status(201).json({ data: await createPageLink(await resolvePayLink(token), `${payLinkUrl(token)}?paid=1`) });
+});
+
+publicPayRouter.post('/:token/cashfree-link/check', limiter(60, 15), async (req, res) => {
+  res.json({ data: await checkPageLink(await resolvePayLink(String(req.params.token))) });
 });
 
 /** Paid straight to the hostel's UPI ID. */

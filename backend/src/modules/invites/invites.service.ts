@@ -28,7 +28,7 @@ type InviteLike = Pick<
   '_id' | 'hostelId' | 'name' | 'phone' | 'admissionDate' | 'monthlyRent' | 'status' | 'expiresAt' | 'createdAt' | 'studentId'
 >;
 
-const linkFor = (token: string) => `${env.PUBLIC_WEB_URL.replace(/\/$/, '')}/join/${token}`;
+export const inviteUrl = (token: string) => `${env.PUBLIC_WEB_URL.replace(/\/$/, '')}/join/${token}`;
 
 function toInviteDTO(invite: InviteLike, bed: { id: string; label: string }): InviteDTO {
   return {
@@ -117,7 +117,7 @@ export async function createInvite(
     return { invite: created, bedLabel: bed.label };
   });
 
-  const link = linkFor(token);
+  const link = inviteUrl(token);
   return {
     ...toInviteDTO(invite, { id: idOf(invite.bedId), label: bedLabel }),
     link,

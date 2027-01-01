@@ -59,6 +59,27 @@ export interface CreateCashfreeOrder {
   order_expiry_time?: string;
 }
 
+/** A payment page on Cashfree's own site, so the business needs no approved website. */
+export interface CreateCashfreeLink {
+  /** At most 50 characters. */
+  link_id: string;
+  link_amount: number;
+  link_currency: 'INR';
+  link_purpose: string;
+  customer_details: { customer_phone: string; customer_name?: string };
+  link_partial_payments: boolean;
+  link_expiry_time: string;
+  link_notify: { send_sms: boolean; send_email: boolean };
+  /** `upi_intent: 'true'` opens the phone's UPI apps straight from the link. */
+  link_meta: { upi_intent: 'true' | 'false'; payment_methods: string; return_url: string; notify_url?: string };
+}
+
+export interface CashfreeLink {
+  link_id: string;
+  link_status: string;
+  link_url?: string;
+}
+
 export class CashfreeError extends Error {
   readonly status: number;
   readonly code: string | undefined;
@@ -106,6 +127,16 @@ export function getCashfreeOrder(creds: CashfreeCredentials, orderId: string): P
 
 export function getCashfreeOrderPayments(creds: CashfreeCredentials, orderId: string): Promise<CashfreePayment[]> {
   return request<CashfreePayment[]>(creds, 'GET', `/orders/${encodeURIComponent(orderId)}/payments`);
+}
+
+export function createCashfreeLink(creds: CashfreeCredentials, link: CreateCashfreeLink): Promise<CashfreeLink> {
+  return request<CashfreeLink>(creds, 'POST', '/links', link);
+}
+
+/** Every payment tried through a link: Cashfree makes a new order each time someone pays on it. */
+export async function getCashfreeLinkPayments(creds: CashfreeCredentials, linkId: string): Promise<CashfreePayment[]> {
+  const orders = await request<Array<{ order_id: string }>>(creds, 'GET', `/links/${encodeURIComponent(linkId)}/orders?status=ALL`);
+  return (await Promise.all(orders.map((o) => getCashfreeOrderPayments(creds, o.order_id)))).flat();
 }
 
 /**

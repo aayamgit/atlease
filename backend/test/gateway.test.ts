@@ -9,6 +9,7 @@ import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
 import { Payment } from '../src/models/finance';
+import { getSmsProvider, type ReminderSms } from '../src/modules/auth/sms';
 import { api, bearer, createOwner, login, setupHostel, studentInput, SUPER_ADMIN_PHONE } from './helpers';
 
 const APP_ID = 'TEST_APP_ID_123';
@@ -21,6 +22,7 @@ const ACCOUNTS: Record<string, string> = { [APP_ID]: SECRET, [APP_ID_2]: SECRET_
 /** A stand-in for Cashfree's PG API, answering the calls our client makes. */
 function fakeCashfree() {
   const orders = new Map<string, { order: Record<string, unknown>; payments: Array<Record<string, unknown>>; appId: string }>();
+  const links = new Map<string, { body: Record<string, unknown>; orders: string[]; appId: string }>();
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -49,6 +51,16 @@ function fakeCashfree() {
       };
       orders.set(String(body.order_id), { order, payments: [], appId: clientId });
       return json(200, order);
+    }
+    if (init?.method === 'POST' && path === '/links') {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      links.set(String(body.link_id), { body, orders: [], appId: clientId });
+      return json(200, { link_id: body.link_id, link_status: 'ACTIVE', link_url: `https://payments.cashfree.com/links/${String(body.link_id)}` });
+    }
+    const linkMatch = /^\/links\/([^/]+)\/orders$/.exec(path);
+    if (linkMatch) {
+      const entry = own(links.get(decodeURIComponent(linkMatch[1]!)));
+      return entry ? json(200, entry.orders.map((order_id) => ({ order_id }))) : json(404, { code: 'link_not_found', message: 'link not found' });
     }
     const paymentsMatch = /^\/orders\/([^/]+)\/payments$/.exec(path);
     if (paymentsMatch) {
@@ -84,7 +96,17 @@ function fakeCashfree() {
     return payment;
   };
 
-  return { fetchImpl, orders, pay };
+  /** Someone pays on a link: Cashfree makes its own order for it. */
+  const payLink = (linkId: string, status: 'SUCCESS' | 'FAILED' = 'SUCCESS') => {
+    const link = links.get(linkId);
+    if (!link) throw new Error(`no link ${linkId}`);
+    const orderId = `CFPay_${linkId}_${link.orders.length}`;
+    orders.set(orderId, { order: { order_id: orderId, order_amount: link.body.link_amount }, payments: [], appId: link.appId });
+    link.orders.push(orderId);
+    return pay(orderId, status);
+  };
+
+  return { fetchImpl, orders, links, pay, payLink };
 }
 
 const cashfree = fakeCashfree();
@@ -207,6 +229,58 @@ describe('Cashfree online payments', () => {
     // Nothing left to pay.
     const nothing = await api().post('/v1/my/payments/orders').set(bearer(studentToken)).send({}).expect(400);
     expect(nothing.body.error.code).toBe('NOTHING_TO_PAY');
+  });
+
+  it('takes a payment on a Cashfree link from the tenant’s page, once, and only what they owe', async () => {
+    const owner = await createOwner();
+    const { hostel, rooms } = await setupHostel(owner.token);
+    const student = (
+      await api()
+        .post(`/v1/hostels/${hostel.id}/admissions`)
+        .set(bearer(owner.token))
+        .send({ expectedCheckoutDate: '2099-12-31', student: studentInput(), bedId: rooms[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()) })
+        .expect(201)
+    ).body.data.id as string;
+    const sent: ReminderSms[] = [];
+    const sms = vi.spyOn(getSmsProvider(), 'sendReminder').mockImplementation(async (_phone, r) => void sent.push(r));
+    await api().post('/v1/collections/reminders').set(bearer(owner.token)).send({ channels: ['sms'] }).expect(200);
+    sms.mockRestore();
+    const pay = `/v1/public/pay/${sent[0]!.link.split('/pay/')[1]!}`;
+    expect((await api().post(`${pay}/cashfree-link`).expect(409)).body.error.code).toBe('PAYMENTS_NOT_CONFIGURED');
+    expect((await api().post(`${pay}/cashfree-link/check`).expect(200)).body.data).toBeNull();
+
+    const admin = await login(SUPER_ADMIN_PHONE);
+    await api()
+      .put(`/v1/platform/organizations/${owner.organizationId}/payment-gateway`)
+      .set(bearer(admin.accessToken))
+      .send({ environment: 'sandbox', appId: APP_ID, secretKey: SECRET })
+      .expect(200);
+
+    const open = async () => (await api().post(`${pay}/cashfree-link`).expect(201)).body.data.url as string;
+    const url = await open();
+    // Pressed again: the same link, so the tenant cannot pay two of them.
+    expect(await open()).toBe(url);
+    const linkId = url.split('/').pop()!;
+    expect(cashfree.links.get(linkId)?.body).toMatchObject({
+      link_amount: 11_500,
+      link_partial_payments: false,
+      link_notify: { send_sms: false, send_email: false },
+      link_meta: { upi_intent: 'true', payment_methods: 'upi', return_url: `${sent[0]!.link}?paid=1` },
+    });
+
+    cashfree.payLink(linkId, 'FAILED');
+    const check = async () => (await api().post(`${pay}/cashfree-link/check`).expect(200)).body.data as GatewayOrderResultDTO;
+    expect(await check()).toMatchObject({ status: 'active', receipt: null, lastAttempt: { status: 'FAILED' } });
+
+    cashfree.payLink(linkId);
+    const event = JSON.stringify({ type: 'PAYMENT_LINK_EVENT', data: { link_id: linkId, link_status: 'PAID', order: { order_id: 'CFPay_made_up' } } });
+    await signedWebhook(owner.organizationId, event, 'not-the-secret').expect(401);
+    expect(await Payment.countDocuments({ studentId: student })).toBe(0);
+    await signedWebhook(owner.organizationId, event).expect(200);
+    await signedWebhook(owner.organizationId, event).expect(200);
+    expect(await check()).toMatchObject({ status: 'paid', receipt: { amount: 1_150_000, mode: 'cashfree' } });
+    expect(await Payment.countDocuments({ studentId: student })).toBe(1);
+    expect((await api().post(`${pay}/cashfree-link`).expect(400)).body.error.code).toBe('NOTHING_TO_PAY');
   });
 
   it('ignores webhooks for unknown organizations and orders', async () => {

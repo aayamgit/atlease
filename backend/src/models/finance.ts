@@ -214,6 +214,8 @@ const gatewayOrderSchema = new Schema(
     orderId: { type: String, required: true, unique: true },
     cfOrderId: { type: String },
     paymentSessionId: { type: String },
+    /** Set when this is a payment link on Cashfree's site; `orderId` is then its link_id. */
+    linkUrl: { type: String },
     amount: { type: Number, required: true, min: 100 },
     invoiceIds: { type: [{ type: ObjectId, ref: 'Invoice' }], default: [] },
     status: { type: String, enum: GATEWAY_ORDER_STATUSES, default: 'active', required: true },

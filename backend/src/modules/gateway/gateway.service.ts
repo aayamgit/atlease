@@ -11,7 +11,7 @@ import { Types } from 'mongoose';
 import { env } from '../../config/env';
 import { decryptField, encryptField } from '../../lib/crypto';
 import { withTransaction } from '../../lib/db';
-import { badRequest, conflict, notFound } from '../../lib/errors';
+import { AppError, badRequest, conflict, notFound } from '../../lib/errors';
 import { idOf, isDuplicateKeyError, isObjectIdString } from '../../lib/ids';
 import { logger } from '../../lib/logger';
 import { GatewayConfig, GatewayOrder, Invoice, Payment, type GatewayOrderDoc } from '../../models/finance';
@@ -23,8 +23,11 @@ import { nextDocumentNumber } from '../billing/numbering';
 import { getReceiptDTO } from '../billing/queries';
 import { afterPayment } from '../billing/receipt-notify';
 import {
+  CashfreeError,
   checkCashfreeCredentials,
+  createCashfreeLink,
   createCashfreeOrder,
+  getCashfreeLinkPayments,
   getCashfreeOrder,
   getCashfreeOrderPayments,
   verifyCashfreeSignature,
@@ -147,19 +150,12 @@ export async function removeGatewayConfig(organizationId: string, hostelId: Keys
 /** Cashfree wants a 10-digit Indian number. */
 const cashfreePhone = (e164: string) => (e164.startsWith('+91') ? e164.slice(3) : e164.replace(/\D/g, '').slice(-10));
 
-/** Creates a Cashfree order for a student's unpaid invoices (all of them, or the ones chosen). */
-export async function createStudentOrder(
-  organizationId: string,
-  studentId: string,
-  actorUserId: string,
-  invoiceIds: string[] | undefined,
-): Promise<GatewayOrderDTO> {
+/** Who pays, how much, and with whose keys: shared by app orders and payment links. */
+async function payableFor(organizationId: string, studentId: string, invoiceIds?: string[]) {
   const student = await Student.findOne({ _id: studentId, organizationId }).select('name phone email hostelId').lean();
   if (!student?.hostelId) throw notFound('Student');
   const keys = await resolveKeys(organizationId, student.hostelId);
   if (!keys) throw conflict('This hostel does not accept online payments yet', 'PAYMENTS_NOT_CONFIGURED');
-  const { creds } = keys;
-
   const open = await Invoice.find({
     organizationId,
     studentId,
@@ -172,17 +168,100 @@ export async function createStudentOrder(
     .lean();
   const amount = open.reduce((sum, i) => sum + i.balance, 0);
   if (amount < 100) throw badRequest('There is nothing to pay right now', 'NOTHING_TO_PAY');
+  return { student, hostelId: student.hostelId, keys, open, amount, phone: cashfreePhone(normalizePhone(student.phone) ?? student.phone) };
+}
+
+/** Time left on a link for it to be worth opening again. */
+const LINK_REUSE_MS = 10 * 60_000;
+
+/**
+ * A payment page on Cashfree's site for everything the student owes. The same link is given again
+ * while it is fresh, so a student who presses Pay twice does not get two links to pay.
+ */
+export async function createStudentPayLink(
+  organizationId: string,
+  studentId: string,
+  actorUserId: string,
+  returnUrl: string,
+): Promise<{ url: string }> {
+  const { student, hostelId, keys, open, amount, phone } = await payableFor(organizationId, studentId);
+  const last = await GatewayOrder.findOne({ organizationId, studentId, linkUrl: { $exists: true } }).sort({ createdAt: -1 });
+  if (last?.linkUrl && last.status === 'active') {
+    const result = await checkLatestPayLink(organizationId, studentId);
+    if (result?.status === 'paid') throw conflict('Your payment has already been received', 'ALREADY_PAID');
+    const same = last.amount === amount && last.invoiceIds.map(idOf).join() === open.map((i) => idOf(i._id)).join();
+    if (same && (last.expiresAt?.getTime() ?? 0) > Date.now() + LINK_REUSE_MS) return { url: last.linkUrl };
+  }
+
+  const linkId = `ATL-${new Types.ObjectId().toHexString()}`;
+  const notifyUrl = webhookUrlFor(organizationId);
+  const expiresAt = new Date(Date.now() + ORDER_LIFETIME_MS);
+  let url: string | undefined;
+  try {
+    const link = await createCashfreeLink(keys.creds, {
+      link_id: linkId,
+      link_amount: amount / 100,
+      link_currency: 'INR',
+      link_purpose: 'Hostel fees',
+      customer_details: { customer_phone: phone, ...(student.name.length >= 3 ? { customer_name: student.name.slice(0, 100) } : {}) },
+      link_partial_payments: false,
+      link_expiry_time: expiresAt.toISOString(),
+      link_notify: { send_sms: false, send_email: false },
+      link_meta: { upi_intent: 'true', payment_methods: 'upi', return_url: returnUrl, ...(notifyUrl ? { notify_url: notifyUrl } : {}) },
+    });
+    url = link.link_url;
+  } catch (err) {
+    if (!(err instanceof CashfreeError)) throw err;
+    logger.error({ err, organizationId, status: err.status, code: err.code }, 'Cashfree refused a payment link');
+    throw new AppError(502, 'GATEWAY_REFUSED', `Cashfree could not open the payment: ${err.message}`);
+  }
+  if (!url) throw new Error('Cashfree did not return a payment link');
+  await GatewayOrder.create({
+    organizationId,
+    hostelId,
+    studentId,
+    environment: keys.creds.environment,
+    keysHostelId: keys.keysHostelId,
+    orderId: linkId,
+    linkUrl: url,
+    amount,
+    invoiceIds: open.map((i) => i._id),
+    expiresAt,
+    createdBy: actorUserId,
+  });
+  return { url };
+}
+
+/** Asks Cashfree about the student's newest payment link; null when there is none to ask about. */
+export async function checkLatestPayLink(organizationId: string, studentId: string): Promise<GatewayOrderResultDTO | null> {
+  const order = await GatewayOrder.findOne({
+    organizationId,
+    studentId,
+    linkUrl: { $exists: true },
+    createdAt: { $gt: new Date(Date.now() - 24 * 60 * 60_000) },
+  }).sort({ createdAt: -1 });
+  return order ? verifyStudentOrder(organizationId, studentId, order.orderId) : null;
+}
+
+/** Creates a Cashfree order for a student's unpaid invoices (all of them, or the ones chosen). */
+export async function createStudentOrder(
+  organizationId: string,
+  studentId: string,
+  actorUserId: string,
+  invoiceIds: string[] | undefined,
+): Promise<GatewayOrderDTO> {
+  const { student, hostelId, keys, open, amount, phone } = await payableFor(organizationId, studentId, invoiceIds);
+  const { creds } = keys;
 
   const orderId = `ATL-${new Types.ObjectId().toHexString()}`;
   const notifyUrl = webhookUrlFor(organizationId);
-  const phone = normalizePhone(student.phone) ?? student.phone;
   const cfOrder = await createCashfreeOrder(creds, {
     order_id: orderId,
     order_amount: amount / 100,
     order_currency: 'INR',
     customer_details: {
       customer_id: idOf(student._id),
-      customer_phone: cashfreePhone(phone),
+      customer_phone: phone,
       ...(student.name.length >= 3 ? { customer_name: student.name.slice(0, 100) } : {}),
       ...(student.email ? { customer_email: student.email } : {}),
     },
@@ -196,7 +275,7 @@ export async function createStudentOrder(
 
   await GatewayOrder.create({
     organizationId,
-    hostelId: student.hostelId,
+    hostelId,
     studentId,
     environment: creds.environment,
     keysHostelId: keys.keysHostelId,
@@ -273,7 +352,7 @@ async function recordGatewayPayment(order: GatewayOrderDoc, cfPayment: CashfreeP
  * is what confirms a payment; neither the app's callback nor a webhook alone is trusted.
  */
 export async function syncGatewayOrder(order: GatewayOrderDoc, creds: CashfreeCredentials): Promise<GatewayOrderResultDTO> {
-  const payments = await getCashfreeOrderPayments(creds, order.orderId);
+  const payments = await (order.linkUrl ? getCashfreeLinkPayments : getCashfreeOrderPayments)(creds, order.orderId);
   order.set(
     'attempts',
     payments.slice(0, 10).map((p) => ({
@@ -291,8 +370,11 @@ export async function syncGatewayOrder(order: GatewayOrderDoc, creds: CashfreeCr
     order.status = 'paid';
     order.paymentId = new Types.ObjectId(paymentId);
   } else if (order.status === 'active' && order.expiresAt && order.expiresAt.getTime() < Date.now()) {
-    const cfOrder = await getCashfreeOrder(creds, order.orderId);
-    if (cfOrder.order_status === 'EXPIRED' || cfOrder.order_status === 'TERMINATED') order.status = 'expired';
+    if (order.linkUrl) order.status = 'expired';
+    else {
+      const cfOrder = await getCashfreeOrder(creds, order.orderId);
+      if (cfOrder.order_status === 'EXPIRED' || cfOrder.order_status === 'TERMINATED') order.status = 'expired';
+    }
   }
   await order.save();
 
@@ -330,7 +412,9 @@ export async function handleCashfreeWebhook(
 
   let orderId: unknown;
   try {
-    orderId = (JSON.parse(rawBody) as { data?: { order?: { order_id?: unknown } } }).data?.order?.order_id;
+    const data = (JSON.parse(rawBody) as { data?: { link_id?: unknown; order?: { order_id?: unknown } } }).data;
+    // A payment link's own event names the link; its order has an id Cashfree made up.
+    orderId = data?.link_id ?? data?.order?.order_id;
   } catch {
     return 400;
   }

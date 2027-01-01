@@ -2,7 +2,7 @@ import type { CashConfirmInput, CashRequestDTO, CashRequestInput, GatewayOrderDT
 import type { MembershipContext } from '../../lib/auth-context';
 import { Hostel } from '../../models/property';
 import { Student } from '../../models/residents';
-import { createStudentOrder, verifyStudentOrder } from '../gateway/gateway.service';
+import { checkLatestPayLink, createStudentOrder, createStudentPayLink, verifyStudentOrder } from '../gateway/gateway.service';
 import { claimStateFor, upiFor } from '../upi/upi.service';
 import { paySiteUrl } from '../sites/sites.service';
 import { confirmCashPayment, listCashCollectors, requestCashPayment } from './cash';
@@ -63,6 +63,12 @@ export async function getPaymentPage({ m, actor, studentId, hostelId }: PayConte
 
 export const createPageOrder = ({ m, actor, studentId }: PayContext): Promise<GatewayOrderDTO> =>
   createStudentOrder(m.organizationId, studentId, actor, undefined);
+
+/** `returnUrl` is this page, where Cashfree sends the tenant back after paying. */
+export const createPageLink = ({ m, actor, studentId }: PayContext, returnUrl: string): Promise<{ url: string }> =>
+  createStudentPayLink(m.organizationId, studentId, actor, returnUrl);
+
+export const checkPageLink = ({ m, studentId }: PayContext): Promise<GatewayOrderResultDTO | null> => checkLatestPayLink(m.organizationId, studentId);
 
 export const verifyPageOrder = ({ m, studentId }: PayContext, orderId: string): Promise<GatewayOrderResultDTO> =>
   verifyStudentOrder(m.organizationId, studentId, orderId);

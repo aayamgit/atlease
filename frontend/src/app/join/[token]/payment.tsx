@@ -5,7 +5,6 @@ import {
   PAYMENT_MODE_LABELS,
   ROLE_LABELS,
   type CashRequestDTO,
-  type GatewayOrderDTO,
   type GatewayOrderResultDTO,
   type InvitePaymentDTO,
   type ReceiptDTO,
@@ -21,14 +20,6 @@ const primary =
   'w-full rounded-xl bg-[#1F2266] px-4 py-3.5 text-base font-bold text-white hover:bg-[#191b55] disabled:opacity-50';
 
 type Method = 'online' | 'cash';
-
-/** The bit of Cashfree.js used here (the package ships no types). */
-interface CashfreeCheckout {
-  checkout(options: { paymentSessionId: string; redirectTarget: '_modal' }): Promise<{
-    error?: { message?: string };
-    paymentDetails?: { paymentMessage?: string };
-  }>;
-}
 
 const dayTime = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -59,26 +50,38 @@ export function InvitePayment({ base }: { base: string }) {
     [base],
   );
 
+  // Ask Cashfree first, so a payment just made already shows as paid. Again whenever the tenant
+  // comes back to this tab from a UPI app, because not every app returns to the page by itself.
   useEffect(() => {
-    api
-      .get<InvitePaymentDTO>(base)
-      .then(setPage)
-      .catch((err: unknown) => setLoadError(err instanceof ApiError ? err.message : 'The payment page could not be opened.'));
-  }, [base]);
-
-  // Cashfree opens only on the website it approved for this hostel, so the same link moves there.
-  const moveTo = page?.siteUrl && !page.upi && page.onlinePayments && page.outstanding > 0 && page.siteUrl !== window.location.origin ? page.siteUrl : null;
-  useEffect(() => {
-    if (moveTo) window.location.replace(`${moveTo}${window.location.pathname}`);
-  }, [moveTo]);
+    let backFromCashfree = new URLSearchParams(window.location.search).has('paid');
+    const check = async () => {
+      const result = await api.post<GatewayOrderResultDTO | null>(`${base}/cashfree-link/check`).catch(() => null);
+      if (backFromCashfree && result?.status === 'paid' && result.receipt) {
+        setPaid(result.receipt);
+        setMethod(null);
+        backFromCashfree = false;
+      } else if (backFromCashfree && result?.status === 'active' && result.lastAttempt?.status === 'FAILED') {
+        setError(result.lastAttempt.message ?? 'The payment was not completed.');
+      }
+      await load();
+    };
+    void check();
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible') return;
+      backFromCashfree = true;
+      void check();
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    return () => document.removeEventListener('visibilitychange', onReturn);
+  }, [base, load]);
 
   if (loadError) return <p className="rounded-2xl bg-white p-5 text-center text-slate-600">{loadError}</p>;
-  if (!page || moveTo) return <p className="py-6 text-center text-slate-500">Loading payment…</p>;
+  if (!page) return <p className="py-6 text-center text-slate-500">Loading payment…</p>;
 
   const collector = page.collectors.find((c) => c.id === (collectorId ?? page.collectors[0]?.id)) ?? null;
   const amountShown = amountText ?? (page.outstanding > 0 ? String(page.outstanding / 100) : '');
   const amount = Number(amountShown) > 0 ? Math.round(Number(amountShown) * 100) : 0;
-  // Paying straight to the hostel's UPI ID takes the gateway's place while it is on.
+  // Cashfree first; paying straight to the hostel's number or UPI ID is there when it does not work.
   const online = Boolean(page.upi) || page.onlinePayments;
   const claim = page.outstanding > 0 ? page.upiClaim : null;
   const waitingOtp = method === 'cash' && request !== null && collector?.id === collectorId;
@@ -92,23 +95,19 @@ export function InvitePayment({ base }: { base: string }) {
     await load();
   };
 
+  /** Goes to Cashfree's own page, which opens the phone's UPI apps; it sends the tenant back here. */
   const payOnline = async () => {
     setBusy(true);
     setError(null);
     try {
-      const order = await api.post<GatewayOrderDTO>(`${base}/orders`);
-      const { load: loadCashfree } = await import('@cashfreepayments/cashfree-js');
-      const cashfree = (await loadCashfree({ mode: order.environment === 'production' ? 'production' : 'sandbox' })) as CashfreeCheckout | null;
-      if (!cashfree) throw new Error('Online payment could not be opened in this browser.');
-      const outcome = await cashfree.checkout({ paymentSessionId: order.paymentSessionId, redirectTarget: '_modal' });
-      // Always ask the server: it checks with Cashfree, whatever the checkout said.
-      const result = await api.post<GatewayOrderResultDTO>(`${base}/orders/${order.orderId}/verify`);
-      if (result.status === 'paid' && result.receipt) await finished(result.receipt);
-      else setError(outcome.error?.message ?? result.lastAttempt?.message ?? 'The payment was not completed.');
+      const { url } = await api.post<{ url: string }>(`${base}/cashfree-link`);
+      window.location.href = url;
+      // Stays busy while the browser leaves; a tenant who comes back with Back can press again.
+      setTimeout(() => setBusy(false), 8_000);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Payment could not be started.');
-    } finally {
+      setError(err instanceof ApiError ? err.message : 'Payment could not be started.');
       setBusy(false);
+      if (err instanceof ApiError && err.code === 'ALREADY_PAID') await load();
     }
   };
 
@@ -219,16 +218,27 @@ export function InvitePayment({ base }: { base: string }) {
             <p className="text-sm text-slate-500">{page.hostelName} does not take online payments yet. Please pay in cash at the hostel.</p>
           ) : null}
 
-          {method === 'online' && page.upi ? <UpiPay base={base} upi={page.upi} amount={page.outstanding} reload={load} /> : null}
-          {method === 'online' && !page.upi && page.onlinePayments ? (
+          {method === 'online' && page.onlinePayments ? (
             <section className="grid gap-3 rounded-2xl bg-white p-5">
               <p className="text-slate-600">
-                Pay the full {formatINR(page.outstanding)} with any UPI app, securely through Cashfree. Your receipt is made as soon as the payment goes through.
+                Pay the full {formatINR(page.outstanding)} with PhonePe, GPay, Paytm or any UPI app, securely through Cashfree. Your receipt is made as soon as
+                the payment goes through.
               </p>
               <button type="button" className={primary} disabled={busy} onClick={() => void payOnline()}>
                 {busy ? 'Opening…' : `Pay ${formatINR(page.outstanding)} online`}
               </button>
             </section>
+          ) : null}
+          {method === 'online' && page.upi && !page.onlinePayments ? <UpiPay base={base} upi={page.upi} amount={page.outstanding} reload={load} /> : null}
+          {method === 'online' && page.upi && page.onlinePayments ? (
+            <details className="grid gap-3">
+              <summary className="cursor-pointer rounded-2xl bg-white p-4 font-semibold text-[#1F2266]">
+                Online button not working? Pay to our {page.upi.phone ? 'mobile number' : 'UPI ID'}
+              </summary>
+              <div className="mt-3">
+                <UpiPay base={base} upi={page.upi} amount={page.outstanding} reload={load} />
+              </div>
+            </details>
           ) : null}
 
           {method === 'cash' ? (
