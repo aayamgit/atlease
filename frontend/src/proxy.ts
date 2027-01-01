@@ -1,13 +1,25 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { ADMIN_LOGIN_PATH, ADMIN_PATH } from './lib/admin-path';
+import { siteRoute, slugOfHost } from './lib/org-sites';
 
 // Same names as the refresh cookies in lib/bff.ts. Proxy code should not import server helpers.
 const WEB_SESSION_COOKIE = 'atl_web_rt';
 const ADMIN_SESSION_COOKIE = 'atl_admin_rt';
 
-/** Sends visitors without a session to the right login page, and logged-in visitors past it. */
+/** A business's own website is handled first. Then it sends visitors without a session to the right login page, and logged-in visitors past it. */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  const slug = slugOfHost(request.headers.get('host'));
+  if (slug) {
+    const route = siteRoute(slug, pathname);
+    if (route === 'pass') return NextResponse.next();
+    if (route === 'missing') return new NextResponse('Not found', { status: 404 });
+    return NextResponse.rewrite(new URL(route.rewrite, request.url));
+  }
+
+  // Only the rewrite above leads here; /site/preview is the one to open by hand.
+  if (pathname.startsWith('/site/live')) return new NextResponse('Not found', { status: 404 });
 
   if (pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)) {
     const signedIn = request.cookies.has(ADMIN_SESSION_COOKIE);
@@ -30,5 +42,5 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-// Next.js needs literal strings here: keep '/qwerty' in step with ADMIN_PATH.
-export const config = { matcher: ['/dashboard/:path*', '/login', '/qwerty', '/qwerty/:path*', '/wabatemplate', '/wabatemplate/:path*', '/wachat', '/wachat/:path*'] };
+// Every page and API call (businesses' websites need them all), but not the built files and images.
+export const config = { matcher: ['/((?!_next/|.*\\.(?:png|jpg|jpeg|svg|ico|webp|txt|xml|webmanifest)$).*)'] };

@@ -161,6 +161,7 @@ describe('Cashfree online payments', () => {
     expect(cashfree.orders.get(order.orderId)?.order).toMatchObject({
       order_amount: 11_500,
       customer_details: { customer_phone: (input.phone as string).slice(3) },
+      order_meta: { payment_methods: 'upi' },
     });
 
     // Before paying, the app's check finds nothing.

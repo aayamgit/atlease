@@ -11,6 +11,8 @@ import { authenticate, requireMembership } from '../../middleware/auth';
 import { Membership, Organization, Session, User } from '../../models/identity';
 import { listMembershipDTOs, reissueAccessToken } from '../auth/auth.service';
 import { createOwnedBusiness } from './organization.service';
+import { ensureSiteSlug } from '../sites/sites.service';
+import { logger } from '../../lib/logger';
 
 export const organizationRouter = Router();
 organizationRouter.use(authenticate);
@@ -49,6 +51,8 @@ organizationRouter.post('/onboarding', async (req, res) => {
     throw err;
   }
 
+  // Its website; if this fails, the next start-up or visit to the admin page gives it one.
+  await ensureSiteSlug(created.org._id).catch((err: unknown) => logger.error({ err }, 'Could not give a website address'));
   const membershipId = idOf(created.membership._id);
   await audit(req, {
     action: 'organization.create',

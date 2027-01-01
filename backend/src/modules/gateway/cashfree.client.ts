@@ -53,7 +53,7 @@ export interface CreateCashfreeOrder {
     customer_name?: string;
     customer_email?: string;
   };
-  order_meta?: { notify_url?: string; return_url?: string };
+  order_meta?: { payment_methods?: string; notify_url?: string; return_url?: string };
   order_note?: string;
   order_tags?: Record<string, string>;
   order_expiry_time?: string;

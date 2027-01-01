@@ -5,6 +5,7 @@ import { logger } from './lib/logger';
 import { startBillingScheduler } from './lib/scheduler';
 import { backfillMemberCodes } from './modules/members/member-codes';
 import { syncGatewayIndexes } from './modules/gateway/gateway.service';
+import { backfillSiteSlugs } from './modules/sites/sites.service';
 
 async function main(): Promise<void> {
   if (env.NODE_ENV === 'production' && env.SMS_PROVIDER === 'console') {
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
   const stopScheduler = startBillingScheduler();
   void backfillMemberCodes();
   void syncGatewayIndexes();
+  void backfillSiteSlugs();
 
   let stopping = false;
   const shutdown = (signal: string) => {

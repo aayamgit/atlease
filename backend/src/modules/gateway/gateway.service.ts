@@ -186,7 +186,8 @@ export async function createStudentOrder(
       ...(student.name.length >= 3 ? { customer_name: student.name.slice(0, 100) } : {}),
       ...(student.email ? { customer_email: student.email } : {}),
     },
-    ...(notifyUrl ? { order_meta: { notify_url: notifyUrl } } : {}),
+    // UPI only: the checkout opens straight on the phone's UPI apps.
+    order_meta: { payment_methods: 'upi', ...(notifyUrl ? { notify_url: notifyUrl } : {}) },
     order_note: 'Hostel fees',
     order_tags: { organizationId, studentId },
     order_expiry_time: new Date(Date.now() + ORDER_LIFETIME_MS).toISOString(),

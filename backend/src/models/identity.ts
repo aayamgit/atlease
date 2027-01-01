@@ -46,9 +46,14 @@ const organizationSchema = new Schema(
     deletionRequestedAt: { type: Date },
     /** Internal notes written by the platform team. */
     notes: { type: String },
+    /** Its own website's address: <siteSlug>.atlease.co.in. Given automatically. */
+    siteSlug: { type: String, lowercase: true, trim: true },
+    /** Cashfree approved that website for this business, so tenants pay there. */
+    payOnSite: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
+organizationSchema.index({ siteSlug: 1 }, { unique: true, partialFilterExpression: { siteSlug: { $type: 'string' } } });
 export type OrganizationDoc = HydratedDocument<InferSchemaType<typeof organizationSchema>>;
 export const Organization = model('Organization', organizationSchema);
 

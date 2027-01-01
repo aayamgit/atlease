@@ -65,8 +65,14 @@ export function InvitePayment({ base }: { base: string }) {
       .catch((err: unknown) => setLoadError(err instanceof ApiError ? err.message : 'The payment page could not be opened.'));
   }, [base]);
 
+  // Cashfree opens only on the website it approved for this hostel, so the same link moves there.
+  const moveTo = page?.siteUrl && page.onlinePayments && page.outstanding > 0 && page.siteUrl !== window.location.origin ? page.siteUrl : null;
+  useEffect(() => {
+    if (moveTo) window.location.replace(`${moveTo}${window.location.pathname}`);
+  }, [moveTo]);
+
   if (loadError) return <p className="rounded-2xl bg-white p-5 text-center text-slate-600">{loadError}</p>;
-  if (!page) return <p className="py-6 text-center text-slate-500">Loading payment…</p>;
+  if (!page || moveTo) return <p className="py-6 text-center text-slate-500">Loading payment…</p>;
 
   const collector = page.collectors.find((c) => c.id === (collectorId ?? page.collectors[0]?.id)) ?? null;
   const amountShown = amountText ?? (page.outstanding > 0 ? String(page.outstanding / 100) : '');
@@ -172,7 +178,7 @@ export function InvitePayment({ base }: { base: string }) {
           <div className="grid grid-cols-2 gap-3">
             {(
               [
-                { value: 'online', title: 'Online', hint: 'UPI, card, net banking', icon: '💳' },
+                { value: 'online', title: 'Online', hint: 'GPay, PhonePe, any UPI app', icon: '💳' },
                 { value: 'cash', title: 'Cash', hint: 'Paid in hand at the hostel', icon: '💵' },
               ] as const
             ).map((m) => {
@@ -204,7 +210,7 @@ export function InvitePayment({ base }: { base: string }) {
           {method === 'online' && page.onlinePayments ? (
             <section className="grid gap-3 rounded-2xl bg-white p-5">
               <p className="text-slate-600">
-                Pay the full {formatINR(page.outstanding)} securely through Cashfree. Your receipt is made as soon as the payment goes through.
+                Pay the full {formatINR(page.outstanding)} with any UPI app, securely through Cashfree. Your receipt is made as soon as the payment goes through.
               </p>
               <button type="button" className={primary} disabled={busy} onClick={() => void payOnline()}>
                 {busy ? 'Opening…' : `Pay ${formatINR(page.outstanding)} online`}

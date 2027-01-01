@@ -660,6 +660,8 @@ export interface InvitePaymentDTO {
   /** What it is made of, e.g. "Rent · 22 Dec - 31 Dec 2026". */
   lines: Array<{ label: string; amount: number }>;
   onlinePayments: boolean;
+  /** The hostel's own website, when its Cashfree account allows payments there; the page moves to it. */
+  siteUrl: string | null;
   /** Who can take cash: the owner and staff (names and roles only). */
   collectors: Array<{ id: string; name: string; role: Role }>;
   receipts: Array<{ id: string; receiptNumber: string; amount: number; mode: PaymentMode; paidAt: string }>;

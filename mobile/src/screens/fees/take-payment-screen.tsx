@@ -193,7 +193,7 @@ export default function TakePaymentScreen() {
         <View style={styles.methods}>
           {(
             [
-              { value: 'online', title: 'Online', hint: 'UPI, card, net banking', icon: sym('creditcard.fill', 'credit_card') },
+              { value: 'online', title: 'Online', hint: 'Any UPI app', icon: sym('creditcard.fill', 'credit_card') },
               { value: 'cash', title: 'Cash', hint: 'Paid in hand', icon: sym('banknote.fill', 'payments') },
             ] as const
           ).map((m) => {
@@ -237,7 +237,7 @@ export default function TakePaymentScreen() {
         {method === 'online' && acc.onlinePayments ? (
           <View style={[styles.card, { backgroundColor: theme.surface }]}>
             <AppText color="textSecondary">
-              Cashfree opens on this phone. The tenant pays the full {formatINR(acc.outstanding)} by UPI, card or net banking, and the
+              Cashfree opens on this phone. The tenant pays the full {formatINR(acc.outstanding)} with any UPI app, and the
               receipt is made at once.
             </AppText>
           </View>

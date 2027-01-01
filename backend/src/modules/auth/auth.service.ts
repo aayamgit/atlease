@@ -28,6 +28,8 @@ import { freeHostelCode } from '../hostels/hostel-code';
 import { syncStaffMemberCodes } from '../members/member-codes';
 import { createOwnedBusiness } from '../organization/organization.service';
 import { verifyOtp } from './otp.service';
+import { ensureSiteSlug } from '../sites/sites.service';
+import { logger } from '../../lib/logger';
 
 /** A parallel request may still present the previous refresh token for this long after rotation. */
 const REFRESH_GRACE_MS = 30_000;
@@ -305,6 +307,8 @@ export async function registerWithOtp(input: RegisterInput, meta: RequestMeta): 
 
   if (created) {
     await syncStaffMemberCodes(created.orgId);
+    // Its website; if this fails, the next start-up or visit to the admin page gives it one.
+    await ensureSiteSlug(created.orgId).catch((err: unknown) => logger.error({ err }, 'Could not give a website address'));
     // Best effort, like every audit entry: a failed write never fails the sign up.
     await AuditLog.insertMany(
       [

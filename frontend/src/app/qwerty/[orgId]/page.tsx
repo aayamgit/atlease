@@ -14,6 +14,7 @@ import { Photo } from './photo';
 import { StaffList } from './staff-list';
 import { TenantList } from './tenant-list';
 import { Transactions } from './transactions';
+import { Website } from './website';
 
 type Org = PlatformOrgDetailDTO;
 type Hostel = Org['hostels'][number];
@@ -141,6 +142,9 @@ function OwnerCard({ org, reload, gateways }: { org: Org; reload: () => void; ga
       <div className="space-y-2">
         <Fold title="Online payments: business keys" meta={gateways.data?.business.configured ? 'Added' : 'Not added'}>
           <BusinessKeys orgId={org.id} gateways={gateways} />
+        </Fold>
+        <Fold title="Website">
+          <Website orgId={org.id} />
         </Fold>
         <Fold title="Internal notes" meta={org.notes ? 'Has notes' : undefined}>
           <textarea
