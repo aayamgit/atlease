@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { ADMIN_LOGIN_PATH, ADMIN_PATH } from './lib/admin-path';
-import { siteRoute, slugOfHost } from './lib/org-sites';
+import { mainHomeRoute, siteRoute, slugOfHost } from './lib/org-sites';
 
 // Same names as the refresh cookies in lib/bff.ts. Proxy code should not import server helpers.
 const WEB_SESSION_COOKIE = 'atl_web_rt';
@@ -18,8 +18,11 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL(route.rewrite, request.url));
   }
 
-  // Only the rewrite above leads here; /site/preview is the one to open by hand.
-  if (pathname.startsWith('/site/live')) return new NextResponse('Not found', { status: 404 });
+  const mainHome = mainHomeRoute(pathname);
+  if (mainHome) return NextResponse.rewrite(new URL(mainHome, request.url));
+
+  // Only the rewrites above lead here; /site/preview is the one to open by hand.
+  if (pathname.startsWith('/site/live') || pathname.startsWith('/site/main')) return new NextResponse('Not found', { status: 404 });
 
   if (pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)) {
     const signedIn = request.cookies.has(ADMIN_SESSION_COOKIE);

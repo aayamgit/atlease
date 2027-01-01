@@ -4,6 +4,20 @@
  * /site/preview/<slug>.
  */
 export const MAIN_DOMAIN = process.env.MAIN_DOMAIN ?? 'atlease.co.in';
+/**
+ * TEMPORARY (Jan 2027): www.atlease.co.in opens this business's website instead of the atLease page
+ * (app/page.tsx, unchanged). Set it to null to bring the atLease page back.
+ */
+export const MAIN_HOME_SLUG: string | null = 'aashiyana';
+
+/** On the main website: '/' and '/<slug>/terms' etc. while a business's website is the home page. */
+export function mainHomeRoute(pathname: string): string | null {
+  if (!MAIN_HOME_SLUG) return null;
+  const page = pathname === '/' ? '' : pathname.startsWith(`/${MAIN_HOME_SLUG}/`) ? pathname.slice(MAIN_HOME_SLUG.length + 2) : null;
+  if (page === null || !SITE_PAGES.has(page)) return null;
+  return `/site/main/${MAIN_HOME_SLUG}${page ? `/${page}` : ''}`;
+}
+
 const SITE_PAGES = new Set(['', 'contact', 'terms', 'refund', 'privacy']);
 
 /** The business's slug when the visitor is on its website, else null (the main website). */

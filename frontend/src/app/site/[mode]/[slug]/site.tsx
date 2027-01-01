@@ -15,19 +15,27 @@ async function loadSite(slug: string): Promise<PublicSiteDTO | null> {
   return ((await res.json()) as { data: PublicSiteDTO }).data;
 }
 
-/** The website's data and the start of its links ('' on its own address). */
-export async function getSite(params: SiteParams): Promise<{ site: PublicSiteDTO; base: string }> {
+/** Where the links start: nothing on its own address, /<slug> on the main website, or the preview. */
+const BASES: Record<string, (slug: string) => string> = {
+  live: () => '',
+  main: (slug) => `/${slug}`,
+  preview: (slug) => `/site/preview/${slug}`,
+};
+
+export async function getSite(params: SiteParams): Promise<{ site: PublicSiteDTO; base: string; main: boolean }> {
   const { mode, slug } = await params;
-  if ((mode !== 'live' && mode !== 'preview') || !/^[a-z0-9-]{1,40}$/.test(slug)) notFound();
+  const base = Object.hasOwn(BASES, mode) ? BASES[mode] : undefined;
+  if (!base || !/^[a-z0-9-]{1,40}$/.test(slug)) notFound();
   const site = await loadSite(slug);
   if (!site) notFound();
-  return { site, base: mode === 'live' ? '' : `/site/preview/${slug}` };
+  return { site, base: base(slug), main: mode === 'main' };
 }
 
 /** Full page with the business's name on top and its policy links below. */
-function Frame({ site, base, children }: { site: PublicSiteDTO; base: string; children: ReactNode }) {
+function Frame({ site, base, main, children }: { site: PublicSiteDTO; base: string; main: boolean; children: ReactNode }) {
+  const home = main ? '/' : base || '/';
   const links = [
-    ['Home', base || '/'],
+    ['Home', home],
     ['Contact us', `${base}/contact`],
     ['Terms & conditions', `${base}/terms`],
     ['Refunds & cancellations', `${base}/refund`],
@@ -37,8 +45,9 @@ function Frame({ site, base, children }: { site: PublicSiteDTO; base: string; ch
     <div className="flex flex-1 flex-col bg-white text-[#16194A]">
       <header className="bg-[#1F2266] text-white">
         <nav className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-4">
-          <a href={base || '/'} className="text-xl font-extrabold">
-            {site.name}
+          <a href={home}>
+            <span className="block text-xl font-extrabold">{site.name}</span>
+            {main ? <span className="block text-xs font-medium text-white/80">Powered by atLease - Hostel/PG management app</span> : null}
           </a>
           <a href={`${base}/contact`} className="rounded-lg bg-[#FCD34D] px-4 py-2 text-sm font-bold text-[#1F2266]">
             Contact us
@@ -72,9 +81,9 @@ function Frame({ site, base, children }: { site: PublicSiteDTO; base: string; ch
 type SitePageProps = { params: SiteParams; children: (site: PublicSiteDTO, base: string) => ReactNode };
 
 async function SiteContent({ params, children }: SitePageProps) {
-  const { site, base } = await getSite(params);
+  const { site, base, main } = await getSite(params);
   return (
-    <Frame site={site} base={base}>
+    <Frame site={site} base={base} main={main}>
       {children(site, base)}
     </Frame>
   );
