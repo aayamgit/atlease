@@ -27,6 +27,12 @@ export const upiDirectSchema = z.object({
     .max(600)
     .regex(/^(upi:\/\/pay\?\S+)?$/i, 'The QR text starts with upi://pay?')
     .optional(),
+  /** A mobile number that takes UPI payments; tenants are asked to pay to it first. Empty for none. */
+  phone: z
+    .string()
+    .trim()
+    .regex(/^([6-9]\d{9})?$/, 'Enter a 10-digit mobile number')
+    .optional(),
   enabled: z.boolean(),
 }).refine((v) => !v.qr || upiQrVpa(v.qr)?.toLowerCase() === v.vpa.toLowerCase(), {
   message: 'This QR is for a different UPI ID',
@@ -43,6 +49,8 @@ export interface UpiDirectDTO {
   payeeName: string;
   /** Goes with the payment so the owner can tell whose it is, e.g. "Juhi 407". */
   note: string;
+  /** Pay to this mobile number, when the hostel has one; else to the UPI ID. */
+  phone: string | null;
   /** The text for the hostel's QR, when it has one. */
   qr: string | null;
 }

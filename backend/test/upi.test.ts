@@ -47,9 +47,10 @@ describe('paying straight to the hostel’s UPI ID', () => {
     const qr = 'upi://pay?pa=sun@okaxis&pn=RAVI%20SHARMA&mc=7011';
     await api().put(t.settings).set(t.admin).send({ ...upi, qr: 'upi://pay?pa=someone@okaxis' }).expect(400);
     await api().put(t.settings).set(t.admin).send({ ...upi, qr: 'https://example.com' }).expect(400);
-    await api().put(t.settings).set(t.admin).send({ ...upi, qr }).expect(200);
+    await api().put(t.settings).set(t.admin).send({ ...upi, qr, phone: '12345' }).expect(400);
+    await api().put(t.settings).set(t.admin).send({ ...upi, qr, phone: '9000000001' }).expect(200);
     const page = await pageOf(t.pay);
-    expect(page.upi).toEqual({ vpa: 'sun@okaxis', payeeName: 'Ravi Sharma', note: `Juhi ${t.room.number}`, qr });
+    expect(page.upi).toEqual({ vpa: 'sun@okaxis', payeeName: 'Ravi Sharma', note: `Juhi ${t.room.number}`, phone: '9000000001', qr });
 
     // "I have paid", twice: one claim, one message to the owner, still unpaid.
     await api().post(`${t.pay}/upi`).expect(201);

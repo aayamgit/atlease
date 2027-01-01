@@ -83,13 +83,17 @@ export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDi
   const [error, setError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
 
+  const payTo = upi.phone ?? upi.vpa;
+  const what = upi.phone ? 'mobile number' : 'UPI ID';
+  const where = upi.phone ? 'To mobile number' : 'To UPI ID';
+
   const copy = async () => {
     try {
-      await copyText(upi.vpa);
+      await copyText(payTo);
       setCopied(true);
       setSteps(true);
     } catch {
-      setError(`Could not copy. The UPI ID is ${upi.vpa}`);
+      setError(`Could not copy. The ${what} is ${payTo}`);
     }
   };
 
@@ -111,15 +115,20 @@ export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDi
   return (
     <section className="grid gap-4 rounded-2xl bg-white p-5">
       <div className="grid gap-2">
-        <p className="font-bold text-[#16194A]">1. {upi.qr ? 'Copy the UPI ID, or use the QR' : 'Copy the UPI ID'}</p>
+        <p className="font-bold text-[#16194A]">1. Copy the {what}{upi.qr ? ', or use the QR' : ''}</p>
         <div className="grid gap-3 rounded-xl bg-[#EEF1F9] p-4">
           <div>
-            <p className="text-lg font-bold break-all text-[#16194A]">{upi.vpa}</p>
+            <p className="text-xl font-bold break-all text-[#16194A]">{payTo}</p>
             <p className="text-sm text-slate-600">{upi.payeeName}</p>
           </div>
           <button type="button" onClick={() => void copy()} className="w-full rounded-xl border-2 border-[#1F2266] bg-white px-4 py-3 font-bold text-[#1F2266]">
-            {copied ? 'Copied ✓' : 'Copy UPI ID'}
+            {copied ? 'Copied ✓' : `Copy ${what}`}
           </button>
+          {upi.phone ? (
+            <p className="text-sm text-slate-600">
+              Number not found in your app? Pay to UPI ID <b className="break-all select-all">{upi.vpa}</b>
+            </p>
+          ) : null}
         </div>
         {upi.qr ? <UpiQr text={upi.qr} /> : null}
       </div>
@@ -127,7 +136,7 @@ export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDi
       <div className="grid gap-2">
         <p className="font-bold text-[#16194A]">2. Pay {formatINR(amount)} in your UPI app</p>
         <p className="text-slate-600">
-          Open GPay, PhonePe, Paytm or any UPI app. Choose <b>Pay to UPI ID</b> and paste the ID{upi.qr ? ', or scan the QR' : ''}. Pay <b>{formatINR(amount)}</b>. Write <b>{upi.note}</b> in the
+          Open GPay, PhonePe, Paytm or any UPI app. Choose <b>{where}</b> and paste it{upi.qr ? ', or scan the QR' : ''}. Pay <b>{formatINR(amount)}</b>. Write <b>{upi.note}</b> in the
           note.
         </p>
       </div>
@@ -155,17 +164,17 @@ export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDi
           <div className="grid w-full max-w-sm gap-4 rounded-2xl bg-white p-5">
             <div>
               <p id="upi-steps" className="text-xl font-bold text-[#16194A]">
-                UPI ID copied ✓
+                {upi.phone ? 'Mobile number' : 'UPI ID'} copied ✓
               </p>
-              <p className="font-semibold break-all text-slate-600">{upi.vpa}</p>
+              <p className="font-semibold break-all text-slate-600">{payTo}</p>
             </div>
             <ol className="grid list-decimal gap-2 pl-5 text-slate-700">
               <li>Open PhonePe, GPay or Paytm.</li>
               <li>
-                Choose <b>To UPI ID</b>, paste, and press <b>Verify</b>.
+                Choose <b>{where}</b> and paste{upi.phone ? '.' : ', then press Verify.'}
               </li>
               <li>
-                Check the name, then pay <b>{formatINR(amount)}</b>. Write <b>{upi.note}</b> in the note.
+                Check that the name is <b>{upi.payeeName}</b>, then pay <b>{formatINR(amount)}</b>. Write <b>{upi.note}</b> in the note.
               </li>
               <li>
                 Come back to this page and press <b>I have paid</b>.

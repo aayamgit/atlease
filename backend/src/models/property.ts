@@ -48,6 +48,7 @@ const hostelSchema = new Schema(
       vpa: { type: String, trim: true },
       payeeName: { type: String, trim: true },
       qr: { type: String, trim: true },
+      phone: { type: String, trim: true },
       enabled: { type: Boolean },
     },
     /** What the owner told us the place has. Real rooms and beds are added separately. */

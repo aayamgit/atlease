@@ -28,7 +28,7 @@ export async function getHostelUpi(organizationId: string, hostelId: string): Pr
   const hostel = await Hostel.findOne({ _id: hostelId, organizationId }).select('upi').lean();
   if (!hostel) throw notFound('Hostel');
   const upi = hostel.upi;
-  return upi?.vpa && upi.payeeName ? { vpa: upi.vpa, payeeName: upi.payeeName, qr: upi.qr ?? '', enabled: Boolean(upi.enabled) } : null;
+  return upi?.vpa && upi.payeeName ? { vpa: upi.vpa, payeeName: upi.payeeName, qr: upi.qr ?? '', phone: upi.phone ?? '', enabled: Boolean(upi.enabled) } : null;
 }
 
 export async function saveHostelUpi(organizationId: string, hostelId: string, input: UpiDirectInput): Promise<UpiDirectInput | null> {
@@ -52,7 +52,7 @@ export async function upiFor(ctx: Pick<PayContext, 'm' | 'studentId' | 'hostelId
   const first = student?.name.trim().split(/\s+/)[0] ?? 'Rent';
   // Some UPI apps refuse notes with symbols.
   const note = [first, bed.room].filter(Boolean).join(' ').replace(/[^\p{L}\p{M}\p{N} ]/gu, '').slice(0, 40);
-  return { vpa: upi.vpa, payeeName: upi.payeeName, note, qr: upi.qr || null };
+  return { vpa: upi.vpa, payeeName: upi.payeeName, note, phone: upi.phone || null, qr: upi.qr || null };
 }
 
 /** What the page says about the tenant's last "I have paid": waiting, or not found by the owner. */

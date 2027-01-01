@@ -17,7 +17,7 @@ export function UpiDirect({ orgId, hostelId }: { orgId: string; hostelId: string
 
   if (saved.error) return <p className="text-xs text-red-600">{saved.error.message}</p>;
   if (saved.loading && saved.data === undefined) return <p className="text-xs text-slate-500">Loading…</p>;
-  const form = { vpa: '', payeeName: '', qr: '', enabled: true, ...saved.data, ...draft };
+  const form = { vpa: '', payeeName: '', qr: '', phone: '', enabled: true, ...saved.data, ...draft };
 
   const save = async () => {
     const parsed = upiDirectSchema.safeParse(form);
@@ -55,6 +55,11 @@ export function UpiDirect({ orgId, hostelId }: { orgId: string; hostelId: string
           <input className={field} value={form.payeeName} autoComplete="off" onChange={(e) => setDraft({ ...draft, payeeName: e.target.value })} />
         </label>
       </div>
+      <label className="grid gap-1 font-medium">
+        Mobile number for UPI (optional)
+        <input className={field} value={form.phone} inputMode="numeric" maxLength={10} autoComplete="off" onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
+        <span className="font-normal text-slate-500">Tenants copy this number instead of the UPI ID. Money goes to the account this number is linked to in UPI.</span>
+      </label>
       <label className="grid gap-1 font-medium">
         QR text (optional)
         <input
