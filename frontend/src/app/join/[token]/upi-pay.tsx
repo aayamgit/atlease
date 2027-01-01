@@ -1,6 +1,7 @@
 'use client';
 
 import { formatINR, type UpiClaimStateDTO, type UpiDirectDTO } from '@atlease/shared';
+import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/client';
 
@@ -20,21 +21,73 @@ async function sendScreenshot(base: string, file: File): Promise<void> {
   throw new ApiError(res.status, 'UPLOAD_FAILED', json?.error?.message ?? 'The screenshot could not be sent.');
 }
 
+/** Some phone browsers refuse the clipboard API; the older way still works there. */
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const box = document.createElement('textarea');
+    box.value = text;
+    box.readOnly = true;
+    box.style.position = 'fixed';
+    box.style.opacity = '0';
+    document.body.append(box);
+    box.select();
+    const done = document.execCommand('copy');
+    box.remove();
+    if (!done) throw new Error('copy refused');
+  }
+}
+
+/** The hostel's own QR: scan it from another phone, or save it and open it inside the UPI app. */
+function UpiQr({ text }: { text: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    QRCode.toDataURL(text, { width: 720, margin: 4, errorCorrectionLevel: 'M' })
+      .then((url) => {
+        if (current) setSrc(url);
+      })
+      .catch(() => undefined); // the UPI ID is still there to copy
+    return () => {
+      current = false;
+    };
+  }, [text]);
+
+  if (!src) return null;
+  return (
+    <div className="grid justify-items-center gap-3 rounded-xl bg-[#EEF1F9] p-4">
+      {/* Drawn in the browser, so there is nothing for next/image to fetch. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="QR code to pay your hostel" className="w-full max-w-60 rounded-xl" />
+      <a href={src} download="hostel-payment-qr.png" className="w-full rounded-xl border-2 border-[#1F2266] bg-white px-4 py-3 text-center font-bold text-[#1F2266]">
+        Save QR
+      </a>
+      <p className="text-sm text-slate-600">
+        On this phone: save the QR, open your UPI app&apos;s scanner and choose the QR from your gallery. Or scan it from another phone.
+      </p>
+    </div>
+  );
+}
+
 /**
  * Pay straight to the hostel's UPI ID in the tenant's own app, then say so. The hostel approves it.
- * The ID is copied by hand: GPay, PhonePe and Paytm refuse payments opened from a web link that is
- * not signed by a bank or payment gateway.
+ * The ID is copied by hand: payments opened from a plain UPI link failed in GPay, PhonePe and Paytm
+ * ("The receiver is not accepting payments on this UPI ID"), while pasting the same ID works.
  */
 export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDirectDTO; amount: number; reload: () => Promise<void> }) {
   const [copied, setCopied] = useState(false);
+  const [steps, setSteps] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(upi.vpa);
+      await copyText(upi.vpa);
       setCopied(true);
+      setSteps(true);
     } catch {
       setError(`Could not copy. The UPI ID is ${upi.vpa}`);
     }
@@ -58,7 +111,7 @@ export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDi
   return (
     <section className="grid gap-4 rounded-2xl bg-white p-5">
       <div className="grid gap-2">
-        <p className="font-bold text-[#16194A]">1. Copy the UPI ID</p>
+        <p className="font-bold text-[#16194A]">1. {upi.qr ? 'Copy the UPI ID, or use the QR' : 'Copy the UPI ID'}</p>
         <div className="grid gap-3 rounded-xl bg-[#EEF1F9] p-4">
           <div>
             <p className="text-lg font-bold break-all text-[#16194A]">{upi.vpa}</p>
@@ -68,12 +121,13 @@ export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDi
             {copied ? 'Copied ✓' : 'Copy UPI ID'}
           </button>
         </div>
+        {upi.qr ? <UpiQr text={upi.qr} /> : null}
       </div>
 
       <div className="grid gap-2">
         <p className="font-bold text-[#16194A]">2. Pay {formatINR(amount)} in your UPI app</p>
         <p className="text-slate-600">
-          Open GPay, PhonePe, Paytm or any UPI app. Choose <b>Pay to UPI ID</b>, paste the ID and pay <b>{formatINR(amount)}</b>. Write <b>{upi.note}</b> in the
+          Open GPay, PhonePe, Paytm or any UPI app. Choose <b>Pay to UPI ID</b> and paste the ID{upi.qr ? ', or scan the QR' : ''}. Pay <b>{formatINR(amount)}</b>. Write <b>{upi.note}</b> in the
           note.
         </p>
       </div>
@@ -95,6 +149,34 @@ export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDi
         <p className="text-sm text-slate-500">Press this only after the money has left your account. Your hostel checks its bank and then sends your receipt.</p>
       </div>
       {error ? <p className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p> : null}
+
+      {steps ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-5" role="dialog" aria-modal="true" aria-labelledby="upi-steps">
+          <div className="grid w-full max-w-sm gap-4 rounded-2xl bg-white p-5">
+            <div>
+              <p id="upi-steps" className="text-xl font-bold text-[#16194A]">
+                UPI ID copied ✓
+              </p>
+              <p className="font-semibold break-all text-slate-600">{upi.vpa}</p>
+            </div>
+            <ol className="grid list-decimal gap-2 pl-5 text-slate-700">
+              <li>Open PhonePe, GPay or Paytm.</li>
+              <li>
+                Choose <b>To UPI ID</b>, paste, and press <b>Verify</b>.
+              </li>
+              <li>
+                Check the name, then pay <b>{formatINR(amount)}</b>. Write <b>{upi.note}</b> in the note.
+              </li>
+              <li>
+                Come back to this page and press <b>I have paid</b>.
+              </li>
+            </ol>
+            <button type="button" autoFocus className={primary} onClick={() => setSteps(false)}>
+              OK
+            </button>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

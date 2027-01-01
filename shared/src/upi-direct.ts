@@ -5,6 +5,9 @@ import { z } from 'zod';
  * money arrived: the tenant says they paid, and the owner approves after seeing it in the bank.
  */
 
+/** The UPI ID inside a payment QR's text, e.g. "upi://pay?pa=name@okaxis&pn=...". */
+export const upiQrVpa = (qr: string): string | null => /^upi:\/\/pay\?(?:[^#\s]*&)?pa=([^&#\s]+)/i.exec(qr)?.[1]?.replace(/%40/g, '@') ?? null;
+
 export const upiDirectSchema = z.object({
   vpa: z
     .string()
@@ -17,7 +20,17 @@ export const upiDirectSchema = z.object({
     .min(2, 'Enter the account holder’s name')
     .max(60)
     .regex(/^[\p{L}\p{M}\p{N} .,'()-]+$/u, 'Use letters and numbers only'),
+  /** The text inside the hostel's own payment QR, exactly as their UPI app made it. Empty for no QR. */
+  qr: z
+    .string()
+    .trim()
+    .max(600)
+    .regex(/^(upi:\/\/pay\?\S+)?$/i, 'The QR text starts with upi://pay?')
+    .optional(),
   enabled: z.boolean(),
+}).refine((v) => !v.qr || upiQrVpa(v.qr)?.toLowerCase() === v.vpa.toLowerCase(), {
+  message: 'This QR is for a different UPI ID',
+  path: ['qr'],
 });
 export type UpiDirectInput = z.infer<typeof upiDirectSchema>;
 
@@ -30,6 +43,8 @@ export interface UpiDirectDTO {
   payeeName: string;
   /** Goes with the payment so the owner can tell whose it is, e.g. "Juhi 407". */
   note: string;
+  /** The text for the hostel's QR, when it has one. */
+  qr: string | null;
 }
 
 /** The tenant's own latest "I have paid". */

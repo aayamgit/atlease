@@ -17,7 +17,7 @@ export function UpiDirect({ orgId, hostelId }: { orgId: string; hostelId: string
 
   if (saved.error) return <p className="text-xs text-red-600">{saved.error.message}</p>;
   if (saved.loading && saved.data === undefined) return <p className="text-xs text-slate-500">Loading…</p>;
-  const form = { vpa: '', payeeName: '', enabled: true, ...saved.data, ...draft };
+  const form = { vpa: '', payeeName: '', qr: '', enabled: true, ...saved.data, ...draft };
 
   const save = async () => {
     const parsed = upiDirectSchema.safeParse(form);
@@ -55,6 +55,18 @@ export function UpiDirect({ orgId, hostelId }: { orgId: string; hostelId: string
           <input className={field} value={form.payeeName} autoComplete="off" onChange={(e) => setDraft({ ...draft, payeeName: e.target.value })} />
         </label>
       </div>
+      <label className="grid gap-1 font-medium">
+        QR text (optional)
+        <input
+          className={field}
+          value={form.qr}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="upi://pay?pa=…"
+          onChange={(e) => setDraft({ ...draft, qr: e.target.value })}
+        />
+        <span className="font-normal text-slate-500">What a QR scanner reads from the hostel&apos;s own payment QR. Tenants then see that QR. Clear it when the UPI ID changes.</span>
+      </label>
       <label className="flex items-center gap-2 font-medium">
         <input type="checkbox" checked={form.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />
         Take UPI payments this way
