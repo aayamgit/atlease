@@ -1,4 +1,4 @@
-import { STAFF_ROLES, type Permission, type Role } from '@atlease/shared';
+import { STAFF_ROLES, type MembershipDTO, type Permission, type Role, type SessionInfoDTO } from '@atlease/shared';
 import { useAuth } from '@/providers/auth-provider';
 
 export type RoleHome = '/owner' | '/staff' | '/student';
@@ -18,4 +18,18 @@ export function useRoleBase(): '/owner' | '/staff' {
 
 export function useCan(permission: Permission): boolean {
   return useAuth().membership?.permissions.includes(permission) ?? false;
+}
+
+/** The screen a person starts on, as a route name of the root layout. */
+export type StartRoute = 'login' | 'waiting' | 'onboarding' | 'choose-role' | 'owner' | 'staff' | 'student';
+
+export function startRoute(session: SessionInfoDTO | null, membership: MembershipDTO | null): StartRoute {
+  if (!session) return 'login';
+  if (!membership) {
+    if (session.memberships.length > 0) return 'choose-role';
+    // Signed up as a warden, tenant or guardian: wait for a hostel to add them.
+    return session.user.signupAs !== null && session.user.signupAs !== 'owner' ? 'waiting' : 'onboarding';
+  }
+  const home = homeForRole(membership.role);
+  return home ? (home.slice(1) as StartRoute) : 'choose-role';
 }

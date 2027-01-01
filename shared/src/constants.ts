@@ -77,7 +77,7 @@ export type SignupAccountType = (typeof SIGNUP_ACCOUNT_TYPES)[number];
 export const SIGNUP_ACCOUNT_TYPE_LABELS: Record<SignupAccountType, string> = {
   owner: 'Hostel Owner',
   staff: 'Hostel Warden / Manager',
-  student: 'Student',
+  student: 'Tenant',
   guardian: 'Parent / Guardian',
 };
 

@@ -6,7 +6,7 @@ import { Alert, AppState } from 'react-native';
 import { PhotoSourceSheet } from '@/components/photo-source-sheet';
 import { Colors } from '@/constants/theme';
 import { ApiError } from '@/lib/api';
-import { homeForRole } from '@/lib/roles';
+import { startRoute } from '@/lib/roles';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import OfflineScreen from '@/screens/offline-screen';
 import { onNotificationTap, registerForPush } from '@/lib/push';
@@ -121,9 +121,12 @@ function UpdatePrompt() {
   return null;
 }
 
-/** Each area of the app is only reachable by the role it belongs to. */
+/**
+ * Each area of the app is only reachable by the role it belongs to. `redirectTo` opens the right
+ * screen in the same step as signing in or out, so no empty screen shows in between.
+ */
 function RootNavigator() {
-  const { state, membership } = useAuth();
+  const { state, session, membership } = useAuth();
 
   useEffect(() => {
     if (state.status !== 'loading') void SplashScreen.hideAsync();
@@ -133,28 +136,28 @@ function RootNavigator() {
   if (state.status === 'offline') return <OfflineScreen />;
 
   const signedIn = state.status === 'signedIn';
-  const home = membership ? homeForRole(membership.role) : null;
+  const start = startRoute(session, membership);
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
-      <Stack.Protected guard={!signedIn}>
+      <Stack.Protected guard={!signedIn} redirectTo={start}>
         <Stack.Screen name="login" />
         <Stack.Screen name="signup" />
         <Stack.Screen name="verify" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn}>
+      <Stack.Protected guard={signedIn} redirectTo="login">
         <Stack.Screen name="waiting" />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="choose-role" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && home === '/owner'}>
+      <Stack.Protected guard={start === 'owner'} redirectTo={start}>
         <Stack.Screen name="owner" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && home === '/staff'}>
+      <Stack.Protected guard={start === 'staff'} redirectTo={start}>
         <Stack.Screen name="staff" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && home === '/student'}>
+      <Stack.Protected guard={start === 'student'} redirectTo={start}>
         <Stack.Screen name="student" />
       </Stack.Protected>
     </Stack>

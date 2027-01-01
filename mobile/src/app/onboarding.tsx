@@ -50,7 +50,7 @@ export default function OnboardingScreen() {
         <Button title="Continue" onPress={submit} loading={loading} />
 
         <Card>
-          <AppText variant="subheading">Staff or student?</AppText>
+          <AppText variant="subheading">Staff or tenant?</AppText>
           <AppText color="textSecondary">
             Ask your hostel to add {session ? formatPhone(session.user.phone) : 'your number'} in Atlease, then log in again.
           </AppText>

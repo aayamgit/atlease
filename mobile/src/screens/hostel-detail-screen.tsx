@@ -246,7 +246,7 @@ export default function HostelDetailScreen() {
                     <Text style={[styles.hintText, styles.hintWrap]}>
                       {canManageRooms
                         ? 'Tap a bed to add a tenant, reserve it, change its rent or status. Tap ✎ to edit a room.'
-                        : 'Tap a vacant bed to admit a student.'}
+                        : 'Tap a vacant bed to admit a tenant.'}
                     </Text>
                   </View>
                 ) : null}

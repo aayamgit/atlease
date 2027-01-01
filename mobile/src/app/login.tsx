@@ -222,7 +222,7 @@ export default function LoginScreen() {
               contentFit="contain"
               accessible={false}
             />
-            <Text style={styles.footer}>For owners, staff and students</Text>
+            <Text style={styles.footer}>For owners, staff and tenants</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
