@@ -107,7 +107,7 @@ export function InvitePayment({ base }: { base: string }) {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Payment could not be started.');
       setBusy(false);
-      if (err instanceof ApiError && err.code === 'ALREADY_PAID') await load();
+      if (err instanceof ApiError && (err.code === 'ALREADY_PAID' || err.code === 'PAY_LINKS_OFF')) await load();
     }
   };
 

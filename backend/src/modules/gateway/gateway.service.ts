@@ -64,7 +64,18 @@ const toCredentials = (config: NonNullable<Awaited<ReturnType<typeof keysFor>>>)
 async function resolveKeys(organizationId: string, hostelId: KeysScope) {
   const own = hostelId ? await keysFor(organizationId, hostelId) : null;
   const config = own ?? (await keysFor(organizationId, null));
-  return config ? { creds: toCredentials(config), keysHostelId: own ? scopeOf(hostelId) : null } : null;
+  return config
+    ? { creds: toCredentials(config), keysHostelId: own ? scopeOf(hostelId) : null, configId: config._id, linksRefusedAt: config.linksRefusedAt ?? null }
+    : null;
+}
+
+/** How long a refusal counts before a tenant's page offers the link again, in case Cashfree has allowed it. */
+const LINKS_REFUSED_MS = 60 * 60_000;
+
+/** Whether tenants' pages should offer paying on a Cashfree link for this hostel. */
+export async function payLinksWork(organizationId: string, hostelId: string): Promise<boolean> {
+  const keys = await resolveKeys(organizationId, hostelId);
+  return Boolean(keys) && Date.now() - (keys?.linksRefusedAt?.getTime() ?? 0) > LINKS_REFUSED_MS;
 }
 
 /** The old single-key-per-business unique index stops a hostel from having its own keys. */
@@ -137,6 +148,7 @@ export async function saveGatewayConfig(
         secretLast4: input.secretKey.slice(-4),
         updatedBy: actorUserId,
       },
+      $unset: { linksRefusedAt: 1 },
     },
     { upsert: true },
   );
@@ -207,13 +219,18 @@ export async function createStudentPayLink(
       link_partial_payments: false,
       link_expiry_time: expiresAt.toISOString(),
       link_notify: { send_sms: false, send_email: false },
-      link_meta: { upi_intent: 'true', payment_methods: 'upi', return_url: returnUrl, ...(notifyUrl ? { notify_url: notifyUrl } : {}) },
+      link_meta: { upi_intent: true, payment_methods: 'upi', return_url: returnUrl, ...(notifyUrl ? { notify_url: notifyUrl } : {}) },
     });
     url = link.link_url;
   } catch (err) {
     if (!(err instanceof CashfreeError)) throw err;
     logger.error({ err, organizationId, status: err.status, code: err.code }, 'Cashfree refused a payment link');
-    throw new AppError(502, 'GATEWAY_REFUSED', `Cashfree could not open the payment: ${err.message}`);
+    if (/not (enabled|approved)/i.test(err.message)) {
+      await GatewayConfig.updateOne({ _id: keys.configId }, { $set: { linksRefusedAt: new Date() } });
+      throw conflict('Online payment is not ready yet. Please pay another way.', 'PAY_LINKS_OFF');
+    }
+    // Not a 5xx: DigitalOcean swaps those for its own page, and the reason would be lost.
+    throw new AppError(409, 'GATEWAY_REFUSED', `Cashfree could not open the payment: ${err.message}`);
   }
   if (!url) throw new Error('Cashfree did not return a payment link');
   await GatewayOrder.create({

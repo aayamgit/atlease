@@ -2,7 +2,7 @@ import type { CashConfirmInput, CashRequestDTO, CashRequestInput, GatewayOrderDT
 import type { MembershipContext } from '../../lib/auth-context';
 import { Hostel } from '../../models/property';
 import { Student } from '../../models/residents';
-import { checkLatestPayLink, createStudentOrder, createStudentPayLink, verifyStudentOrder } from '../gateway/gateway.service';
+import { checkLatestPayLink, createStudentOrder, createStudentPayLink, payLinksWork, verifyStudentOrder } from '../gateway/gateway.service';
 import { claimStateFor, upiFor } from '../upi/upi.service';
 import { paySiteUrl } from '../sites/sites.service';
 import { confirmCashPayment, listCashCollectors, requestCashPayment } from './cash';
@@ -35,7 +35,7 @@ function billLabel(i: InvoiceDTO): string {
 }
 
 export async function getPaymentPage({ m, actor, studentId, hostelId }: PayContext): Promise<InvitePaymentDTO> {
-  const [account, student, hostel, collectors, siteUrl, upi, upiClaim] = await Promise.all([
+  const [account, student, hostel, collectors, siteUrl, upi, upiClaim, onlinePayments] = await Promise.all([
     getStudentAccount(m.organizationId, studentId),
     Student.findById(studentId).select('name memberCode').lean(),
     Hostel.findById(hostelId).select('name').lean(),
@@ -43,13 +43,14 @@ export async function getPaymentPage({ m, actor, studentId, hostelId }: PayConte
     paySiteUrl(m.organizationId),
     upiFor({ m, studentId, hostelId }),
     claimStateFor(studentId),
+    payLinksWork(m.organizationId, hostelId),
   ]);
   return {
     studentName: student?.name ?? '',
     hostelName: hostel?.name ?? '',
     outstanding: account.outstanding,
     lines: account.invoices.filter((i) => i.status === 'open' && i.balance > 0).map((i) => ({ label: billLabel(i), amount: i.balance })),
-    onlinePayments: account.onlinePayments,
+    onlinePayments,
     siteUrl,
     upi,
     upiClaim,

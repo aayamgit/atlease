@@ -2,13 +2,14 @@ import {
   todayISO,
   type GatewayOrderDTO,
   type GatewayOrderResultDTO,
+  type InvitePaymentDTO,
   type PaymentGatewaysDTO,
   type StudentAccountDTO,
 } from '@atlease/shared';
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
-import { Payment } from '../src/models/finance';
+import { GatewayConfig, Payment } from '../src/models/finance';
 import { getSmsProvider, type ReminderSms } from '../src/modules/auth/sms';
 import { api, bearer, createOwner, login, setupHostel, studentInput, SUPER_ADMIN_PHONE } from './helpers';
 
@@ -22,6 +23,7 @@ const ACCOUNTS: Record<string, string> = { [APP_ID]: SECRET, [APP_ID_2]: SECRET_
 /** A stand-in for Cashfree's PG API, answering the calls our client makes. */
 function fakeCashfree() {
   const orders = new Map<string, { order: Record<string, unknown>; payments: Array<Record<string, unknown>>; appId: string }>();
+  const linksAllowed = { value: true };
   const links = new Map<string, { body: Record<string, unknown>; orders: string[]; appId: string }>();
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -53,6 +55,7 @@ function fakeCashfree() {
       return json(200, order);
     }
     if (init?.method === 'POST' && path === '/links') {
+      if (!linksAllowed.value) return json(400, { code: 'link_creation_api', message: 'link_creation_api is not enabled or approved. Please reach out to care@cashfree.com.' });
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       links.set(String(body.link_id), { body, orders: [], appId: clientId });
       return json(200, { link_id: body.link_id, link_status: 'ACTIVE', link_url: `https://payments.cashfree.com/links/${String(body.link_id)}` });
@@ -106,7 +109,7 @@ function fakeCashfree() {
     return pay(orderId, status);
   };
 
-  return { fetchImpl, orders, links, pay, payLink };
+  return { fetchImpl, linksAllowed, orders, links, pay, payLink };
 }
 
 const cashfree = fakeCashfree();
@@ -256,6 +259,16 @@ describe('Cashfree online payments', () => {
       .send({ environment: 'sandbox', appId: APP_ID, secretKey: SECRET })
       .expect(200);
 
+    // An account Cashfree has not allowed links for: the page stops offering them for an hour.
+    const offered = async () => ((await api().get(pay).expect(200)).body.data as InvitePaymentDTO).onlinePayments;
+    expect(await offered()).toBe(true);
+    cashfree.linksAllowed.value = false;
+    expect((await api().post(`${pay}/cashfree-link`).expect(409)).body.error.code).toBe('PAY_LINKS_OFF');
+    expect(await offered()).toBe(false);
+    await GatewayConfig.updateOne({ organizationId: owner.organizationId }, { $set: { linksRefusedAt: new Date(Date.now() - 2 * 60 * 60_000) } });
+    expect(await offered()).toBe(true);
+    cashfree.linksAllowed.value = true;
+
     const open = async () => (await api().post(`${pay}/cashfree-link`).expect(201)).body.data.url as string;
     const url = await open();
     // Pressed again: the same link, so the tenant cannot pay two of them.
@@ -265,7 +278,7 @@ describe('Cashfree online payments', () => {
       link_amount: 11_500,
       link_partial_payments: false,
       link_notify: { send_sms: false, send_email: false },
-      link_meta: { upi_intent: 'true', payment_methods: 'upi', return_url: `${sent[0]!.link}?paid=1` },
+      link_meta: { upi_intent: true, payment_methods: 'upi', return_url: `${sent[0]!.link}?paid=1` },
     });
 
     cashfree.payLink(linkId, 'FAILED');

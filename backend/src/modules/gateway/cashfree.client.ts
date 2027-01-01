@@ -70,8 +70,8 @@ export interface CreateCashfreeLink {
   link_partial_payments: boolean;
   link_expiry_time: string;
   link_notify: { send_sms: boolean; send_email: boolean };
-  /** `upi_intent: 'true'` opens the phone's UPI apps straight from the link. */
-  link_meta: { upi_intent: 'true' | 'false'; payment_methods: string; return_url: string; notify_url?: string };
+  /** `upi_intent` opens the phone's UPI apps straight from the link. A boolean, whatever their docs say. */
+  link_meta: { upi_intent: boolean; payment_methods: string; return_url: string; notify_url?: string };
 }
 
 export interface CashfreeLink {

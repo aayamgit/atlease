@@ -183,6 +183,8 @@ const gatewayConfigSchema = new Schema(
     /** AES-256-GCM encrypted secret key. */
     secretEnc: { type: String, required: true, select: false },
     secretLast4: { type: String, required: true },
+    /** When Cashfree last said this account may not make payment links; tenants' pages leave them out for a while. */
+    linksRefusedAt: { type: Date },
     updatedBy: { type: ObjectId, ref: 'User' },
   },
   { timestamps: true },
