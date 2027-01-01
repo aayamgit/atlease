@@ -4,6 +4,7 @@ import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { env } from '../../config/env';
 import { parse } from '../../lib/validate';
 import { confirmPageCash, createPageOrder, getPaymentPage, requestPageCash, verifyPageOrder } from '../billing/payment-page';
+import { upiClaimPageRouter } from '../upi/upi.routes';
 import { resolvePayLink } from './reminders.service';
 
 const limiter = (limit: number, windowMinutes: number) =>
@@ -31,6 +32,9 @@ publicPayRouter.post('/:token/orders', limiter(10, 15), async (req, res) => {
 publicPayRouter.post('/:token/orders/:orderId/verify', limiter(30, 15), async (req, res) => {
   res.json({ data: await verifyPageOrder(await resolvePayLink(String(req.params.token)), String(req.params.orderId)) });
 });
+
+/** Paid straight to the hostel's UPI ID. */
+publicPayRouter.use('/:token/upi', upiClaimPageRouter(resolvePayLink));
 
 publicPayRouter.post('/:token/cash-request', limiter(10, 15), async (req, res) => {
   const input = parse(cashRequestSchema, req.body);

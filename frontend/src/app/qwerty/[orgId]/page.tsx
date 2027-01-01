@@ -14,6 +14,7 @@ import { Photo } from './photo';
 import { StaffList } from './staff-list';
 import { TenantList } from './tenant-list';
 import { Transactions } from './transactions';
+import { UpiDirect } from './upi-direct';
 import { Website } from './website';
 
 type Org = PlatformOrgDetailDTO;
@@ -263,6 +264,9 @@ function HostelTabs({ org, gateways }: { org: Org; gateways: ReturnType<typeof u
         </Fold>
         <Fold title="Online payments (Cashfree)" meta={keysMeta}>
           <HostelKeys orgId={org.id} hostelId={hostel.id} gateways={gateways} />
+        </Fold>
+        <Fold title="Direct UPI (owner approves)">
+          <UpiDirect orgId={org.id} hostelId={hostel.id} />
         </Fold>
         <Fold title="Photos" meta={`${hostel.photos.length}`}>
           <HostelPhotos org={org} hostel={hostel} />

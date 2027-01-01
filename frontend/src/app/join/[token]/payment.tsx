@@ -13,6 +13,7 @@ import {
 } from '@atlease/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/client';
+import { UpiPay, UpiWaiting } from './upi-pay';
 
 const input =
   'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-[#1F2266] focus:ring-2 focus:ring-[#DFE6FC] disabled:bg-slate-100';
@@ -66,7 +67,7 @@ export function InvitePayment({ base }: { base: string }) {
   }, [base]);
 
   // Cashfree opens only on the website it approved for this hostel, so the same link moves there.
-  const moveTo = page?.siteUrl && page.onlinePayments && page.outstanding > 0 && page.siteUrl !== window.location.origin ? page.siteUrl : null;
+  const moveTo = page?.siteUrl && !page.upi && page.onlinePayments && page.outstanding > 0 && page.siteUrl !== window.location.origin ? page.siteUrl : null;
   useEffect(() => {
     if (moveTo) window.location.replace(`${moveTo}${window.location.pathname}`);
   }, [moveTo]);
@@ -77,6 +78,9 @@ export function InvitePayment({ base }: { base: string }) {
   const collector = page.collectors.find((c) => c.id === (collectorId ?? page.collectors[0]?.id)) ?? null;
   const amountShown = amountText ?? (page.outstanding > 0 ? String(page.outstanding / 100) : '');
   const amount = Number(amountShown) > 0 ? Math.round(Number(amountShown) * 100) : 0;
+  // Paying straight to the hostel's UPI ID takes the gateway's place while it is on.
+  const online = Boolean(page.upi) || page.onlinePayments;
+  const claim = page.outstanding > 0 ? page.upiClaim : null;
   const waitingOtp = method === 'cash' && request !== null && collector?.id === collectorId;
 
   const finished = async (receipt: { amount: number; receiptNumber: string }) => {
@@ -172,7 +176,15 @@ export function InvitePayment({ base }: { base: string }) {
         {page.outstanding === 0 ? <p className="text-green-700">Nothing to pay right now. Thank you!</p> : null}
       </section>
 
-      {page.outstanding > 0 ? (
+      {claim?.status === 'pending' ? <UpiWaiting base={base} claim={claim} reload={load} /> : null}
+      {claim?.status === 'rejected' ? (
+        <p className="rounded-2xl bg-red-50 p-4 text-red-800">
+          Your hostel did not find the {formatINR(claim.amount)} UPI payment you told us about. If money left your account, show them the payment; otherwise
+          please pay below.
+        </p>
+      ) : null}
+
+      {page.outstanding > 0 && claim?.status !== 'pending' ? (
         <>
           <p className="text-lg font-bold text-[#16194A]">How are you paying?</p>
           <div className="grid grid-cols-2 gap-3">
@@ -183,7 +195,7 @@ export function InvitePayment({ base }: { base: string }) {
               ] as const
             ).map((m) => {
               // Online stays off until the super admin adds this hostel's Cashfree keys.
-              const off = m.value === 'online' && !page.onlinePayments;
+              const off = m.value === 'online' && !online;
               return (
                 <button
                   key={m.value}
@@ -203,11 +215,12 @@ export function InvitePayment({ base }: { base: string }) {
               );
             })}
           </div>
-          {!page.onlinePayments ? (
+          {!online ? (
             <p className="text-sm text-slate-500">{page.hostelName} does not take online payments yet. Please pay in cash at the hostel.</p>
           ) : null}
 
-          {method === 'online' && page.onlinePayments ? (
+          {method === 'online' && page.upi ? <UpiPay base={base} upi={page.upi} amount={page.outstanding} reload={load} /> : null}
+          {method === 'online' && !page.upi && page.onlinePayments ? (
             <section className="grid gap-3 rounded-2xl bg-white p-5">
               <p className="text-slate-600">
                 Pay the full {formatINR(page.outstanding)} with any UPI app, securely through Cashfree. Your receipt is made as soon as the payment goes through.

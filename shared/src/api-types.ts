@@ -1,3 +1,4 @@
+import type { UpiClaimStateDTO, UpiDirectDTO } from './upi-direct';
 /**
  * Response shapes returned by the Atlease API. Money fields are integer paise;
  * calendar dates are "YYYY-MM-DD"; timestamps are ISO 8601 strings.
@@ -662,6 +663,9 @@ export interface InvitePaymentDTO {
   onlinePayments: boolean;
   /** The hostel's own website, when its Cashfree account allows payments there; the page moves to it. */
   siteUrl: string | null;
+  /** Pay straight to the hostel's UPI ID; when on, it replaces the gateway on this page. */
+  upi: UpiDirectDTO | null;
+  upiClaim: UpiClaimStateDTO | null;
   /** Who can take cash: the owner and staff (names and roles only). */
   collectors: Array<{ id: string; name: string; role: Role }>;
   receipts: Array<{ id: string; receiptNumber: string; amount: number; mode: PaymentMode; paidAt: string }>;

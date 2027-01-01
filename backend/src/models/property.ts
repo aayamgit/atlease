@@ -43,6 +43,12 @@ const hostelSchema = new Schema(
     contactPhones: { type: [String], default: undefined },
     email: { type: String, trim: true, lowercase: true },
     website: { type: String, trim: true },
+    /** Tenants can pay straight to this UPI ID; the owner approves each payment. Set by the super admin. */
+    upi: {
+      vpa: { type: String, trim: true },
+      payeeName: { type: String, trim: true },
+      enabled: { type: Boolean },
+    },
     /** What the owner told us the place has. Real rooms and beds are added separately. */
     totalRooms: { type: Number },
     totalBeds: { type: Number },

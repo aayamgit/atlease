@@ -20,7 +20,7 @@ import {
 
 const PAY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
-async function submittedInvite(token: string): Promise<PayContext> {
+export async function submittedInvite(token: string): Promise<PayContext> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) throw new AppError(404, 'NOT_FOUND', 'Admission link not found');
   const invite = await AdmissionInvite.findOne({ tokenHash: sha256(token) }).lean();
   if (!invite) throw new AppError(404, 'NOT_FOUND', 'Admission link not found');

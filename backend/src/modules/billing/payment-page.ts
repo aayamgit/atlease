@@ -3,6 +3,7 @@ import type { MembershipContext } from '../../lib/auth-context';
 import { Hostel } from '../../models/property';
 import { Student } from '../../models/residents';
 import { createStudentOrder, verifyStudentOrder } from '../gateway/gateway.service';
+import { claimStateFor, upiFor } from '../upi/upi.service';
 import { paySiteUrl } from '../sites/sites.service';
 import { confirmCashPayment, listCashCollectors, requestCashPayment } from './cash';
 import { getStudentAccount } from './queries';
@@ -34,12 +35,14 @@ function billLabel(i: InvoiceDTO): string {
 }
 
 export async function getPaymentPage({ m, actor, studentId, hostelId }: PayContext): Promise<InvitePaymentDTO> {
-  const [account, student, hostel, collectors, siteUrl] = await Promise.all([
+  const [account, student, hostel, collectors, siteUrl, upi, upiClaim] = await Promise.all([
     getStudentAccount(m.organizationId, studentId),
     Student.findById(studentId).select('name memberCode').lean(),
     Hostel.findById(hostelId).select('name').lean(),
     listCashCollectors(m, actor, hostelId),
     paySiteUrl(m.organizationId),
+    upiFor({ m, studentId, hostelId }),
+    claimStateFor(studentId),
   ]);
   return {
     studentName: student?.name ?? '',
@@ -48,6 +51,8 @@ export async function getPaymentPage({ m, actor, studentId, hostelId }: PayConte
     lines: account.invoices.filter((i) => i.status === 'open' && i.balance > 0).map((i) => ({ label: billLabel(i), amount: i.balance })),
     onlinePayments: account.onlinePayments,
     siteUrl,
+    upi,
+    upiClaim,
     collectors: collectors.map((c) => ({ id: c.id, name: c.name, role: c.role })),
     receipts: account.payments
       .filter((p) => p.status === 'success')

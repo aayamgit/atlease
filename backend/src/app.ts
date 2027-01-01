@@ -9,6 +9,7 @@ import { logger } from './lib/logger';
 import { authenticate, requireMembership } from './middleware/auth';
 import { resolveClientIp } from './middleware/client-ip';
 import { errorHandler } from './middleware/error-handler';
+import { platformUpiRouter, upiClaimsRouter } from './modules/upi/upi.routes';
 import { platformSiteRouter, publicSitesRouter } from './modules/sites/sites.routes';
 import { authRouter, meRouter } from './modules/auth/auth.routes';
 import { billingRouter } from './modules/billing/billing.routes';
@@ -39,6 +40,7 @@ function v1Router(): Router {
   // Before the general platform routes: Cashfree keys per business and per hostel.
   v1.use('/platform/organizations/:orgId/payment-gateways', platformGatewayRouter);
   v1.use('/platform/organizations/:orgId/site', platformSiteRouter);
+  v1.use('/platform/organizations/:orgId/hostels/:hostelId/upi', platformUpiRouter);
   v1.use('/platform/organizations/:orgId/staff', platformStaffRouter);
   v1.use('/platform/organizations/:orgId/hostels/:hostelId/transactions', platformTransactionsRouter);
   v1.use('/platform/whatsapp/inbox', platformWhatsappInboxRouter);
@@ -67,6 +69,7 @@ function v1Router(): Router {
   org.use('/complaints', staffComplaintsRouter);
   org.use('/notifications', notificationsRouter);
   org.use('/bell', bellRouter);
+  org.use('/upi-claims', upiClaimsRouter);
   org.use(billingRouter);
   org.use(gatewayRouter);
   v1.use(org);

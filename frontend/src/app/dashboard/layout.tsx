@@ -9,7 +9,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <Link href="/dashboard" className="text-lg font-bold text-teal-700">
             Atlease
           </Link>
-          <nav className="flex gap-4 text-sm font-medium text-slate-600">
+          <nav className="flex flex-wrap gap-4 text-sm font-medium text-slate-600">
             <Link href="/dashboard" className="hover:text-slate-900">
               Overview
             </Link>
@@ -18,6 +18,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </Link>
             <Link href="/dashboard/collections" className="hover:text-slate-900">
               Collections
+            </Link>
+            <Link href="/dashboard/upi" className="hover:text-slate-900">
+              UPI payments
             </Link>
           </nav>
           <div className="ml-auto">

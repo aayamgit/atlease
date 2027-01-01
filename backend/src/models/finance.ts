@@ -7,6 +7,7 @@ import {
   INVOICE_STATUSES,
   PAYMENT_MODES,
   PAYMENT_STATUSES,
+  UPI_CLAIM_STATUSES,
 } from '@atlease/shared';
 import { randomBytes } from 'node:crypto';
 import { model, Schema, type HydratedDocument, type InferSchemaType, type Types } from 'mongoose';
@@ -249,3 +250,26 @@ const cashConfirmationSchema = new Schema(
 );
 cashConfirmationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 86_400 });
 export const CashConfirmation = model('CashConfirmation', cashConfirmationSchema);
+
+/* ------------------------- paid straight to a UPI ID ----------------------- */
+
+/** A tenant says they paid to the hostel's own UPI ID. A receipt is made only when the owner approves. */
+const upiClaimSchema = new Schema(
+  {
+    organizationId: { type: ObjectId, ref: 'Organization', required: true },
+    hostelId: { type: ObjectId, ref: 'Hostel', required: true },
+    studentId: { type: ObjectId, ref: 'Student', required: true },
+    amount: { type: Number, required: true, min: 1 },
+    note: { type: String, required: true },
+    status: { type: String, enum: UPI_CLAIM_STATUSES, default: 'pending', required: true },
+    /** Optional; helps the owner match it. */
+    screenshot: { key: { type: String }, contentType: { type: String } },
+    decidedBy: { type: ObjectId, ref: 'User' },
+    paymentId: { type: ObjectId, ref: 'Payment' },
+  },
+  { timestamps: true },
+);
+upiClaimSchema.index({ studentId: 1 }, { unique: true, partialFilterExpression: { status: 'pending' }, name: 'one_pending_upi_claim' });
+upiClaimSchema.index({ studentId: 1, createdAt: -1 });
+upiClaimSchema.index({ organizationId: 1, status: 1, createdAt: 1 });
+export const UpiClaim = model('UpiClaim', upiClaimSchema);

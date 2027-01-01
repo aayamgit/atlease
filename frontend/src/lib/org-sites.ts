@@ -34,6 +34,6 @@ export function siteRoute(slug: string, pathname: string): { rewrite: string } |
   const page = pathname.replace(/^\/|\/$/g, '');
   if (SITE_PAGES.has(page)) return { rewrite: `/site/live/${slug}${page ? `/${page}` : ''}` };
   // Tenants' links: the admission form, rent payment and receipts, and the calls those pages make.
-  const open = [/^\/(join|pay|r)\//, /^\/api\/v1\/public\//, /^\/api\/join\//, /^\/api\/site-photo\//];
+  const open = [/^\/(join|pay|r)\//, /^\/api\/v1\/public\//, /^\/api\/join\//, /^\/api\/site-photo\//, /^\/api\/pay-proof\//];
   return open.some((p) => p.test(pathname)) ? 'pass' : 'missing';
 }

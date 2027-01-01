@@ -14,6 +14,7 @@ export * from './schemas/finance';
 export * from './api-types';
 export * from './payment-gateways';
 export * from './org-site';
+export * from './upi-direct';
 export * from './platform-admin';
 export * from './collections';
 export * from './complaints';

@@ -27,7 +27,8 @@ import {
   submitInvite,
   uploadInviteDocument,
 } from './invites.service';
-import { confirmInviteCash, createInviteOrder, getInvitePayment, requestInviteCash, verifyInviteOrder } from './invite-payment';
+import { confirmInviteCash, createInviteOrder, getInvitePayment, requestInviteCash, submittedInvite, verifyInviteOrder } from './invite-payment';
+import { upiClaimPageRouter } from '../upi/upi.routes';
 
 /** Mounted at /v1/hostels/:hostelId/invites behind loadHostel. */
 export const hostelInvitesRouter = Router({ mergeParams: true });
@@ -97,6 +98,9 @@ publicInvitesRouter.post('/:token/submit', limiter(20, 15), async (req, res) => 
   const input = parse(submitInviteSchema, req.body);
   res.status(201).json({ data: await submitInvite(String(req.params.token), input) });
 });
+
+/** Paid straight to the hostel's UPI ID. */
+publicInvitesRouter.use('/:token/payment/upi', upiClaimPageRouter(submittedInvite));
 
 /* ---------- after the form: pay online or in cash (confirmed by OTP) ---------- */
 
