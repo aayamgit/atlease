@@ -81,6 +81,8 @@ const studentSchema = new Schema(
     foodPreference: { type: String, enum: FOOD_PREFERENCES },
     medicalNotes: { type: String },
     status: { type: String, enum: STUDENT_STATUSES, default: 'lead', required: true },
+    /** A payment link the owner made by hand in Cashfree for this tenant; their payment page shows it as it is. */
+    payUrl: { type: String, trim: true, match: /^https:\/\/payments\.cashfree\.com\/links\?code=[\w-]+$/ },
     currentStayId: { type: ObjectId, ref: 'Stay', default: null },
     currentBedId: { type: ObjectId, ref: 'Bed', default: null },
     /** No automatic rent reminders until the hostel sends this tenant the first one by hand. */

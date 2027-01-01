@@ -50,7 +50,8 @@ export async function getPaymentPage({ m, actor, studentId, hostelId }: PayConte
     hostelName: hostel?.name ?? '',
     outstanding: account.outstanding,
     lines: account.invoices.filter((i) => i.status === 'open' && i.balance > 0).map((i) => ({ label: billLabel(i), amount: i.balance })),
-    onlinePayments,
+    // The owner's own link for this tenant comes first, so the automatic one stays away.
+    onlinePayments: onlinePayments && !upi?.payUrl,
     siteUrl,
     upi,
     upiClaim,

@@ -114,6 +114,15 @@ export function UpiPay({ base, upi, amount, reload }: { base: string; upi: UpiDi
 
   return (
     <section className="grid gap-4 rounded-2xl bg-white p-5">
+      {upi.payUrl ? (
+        <div className="grid gap-2 border-b border-slate-200 pb-4">
+          <a href={upi.payUrl} className={`${primary} text-center`}>
+            Pay online with Cashfree
+          </a>
+          <p className="text-sm text-slate-600">Check the amount on Cashfree&apos;s page before you pay. Then come back here and press I have paid.</p>
+          <p className="pt-2 font-semibold text-slate-700">Or pay to our {upi.phone ? 'mobile number' : 'UPI ID'}:</p>
+        </div>
+      ) : null}
       <div className="grid gap-2">
         <p className="font-bold text-[#16194A]">1. Copy the {what}{upi.qr ? ', or use the QR' : ''}</p>
         <div className="grid gap-3 rounded-xl bg-[#EEF1F9] p-4">

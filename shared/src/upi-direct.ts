@@ -51,6 +51,8 @@ export interface UpiDirectDTO {
   note: string;
   /** Pay to this mobile number, when the hostel has one; else to the UPI ID. */
   phone: string | null;
+  /** A Cashfree link the owner made by hand for this tenant. Its amount is fixed on Cashfree's side. */
+  payUrl: string | null;
   /** The text for the hostel's QR, when it has one. */
   qr: string | null;
 }

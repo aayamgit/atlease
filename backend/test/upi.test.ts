@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
 import { storage } from '../src/lib/storage';
 import { Payment } from '../src/models/finance';
+import { Student } from '../src/models/residents';
 import { Notification } from '../src/models/complaints';
 import { getSmsProvider, type ReminderSms } from '../src/modules/auth/sms';
 import { api, bearer, createOwner, login, setupHostel, studentInput, SUPER_ADMIN_PHONE } from './helpers';
@@ -50,7 +51,12 @@ describe('paying straight to the hostel’s UPI ID', () => {
     await api().put(t.settings).set(t.admin).send({ ...upi, qr, phone: '12345' }).expect(400);
     await api().put(t.settings).set(t.admin).send({ ...upi, qr, phone: '9000000001' }).expect(200);
     const page = await pageOf(t.pay);
-    expect(page.upi).toEqual({ vpa: 'sun@okaxis', payeeName: 'Ravi Sharma', note: `Juhi ${t.room.number}`, phone: '9000000001', qr });
+    expect(page.upi).toEqual({ vpa: 'sun@okaxis', payeeName: 'Ravi Sharma', note: `Juhi ${t.room.number}`, phone: '9000000001', payUrl: null, qr });
+    // A link the owner made by hand in Cashfree shows as it is; only Cashfree's own address is kept.
+    const payUrl = 'https://payments.cashfree.com/links?code=Abc123_x-Y';
+    await Student.updateOne({ _id: t.student }, { $set: { payUrl } }, { runValidators: true });
+    expect((await pageOf(t.pay)).upi?.payUrl).toBe(payUrl);
+    await expect(Student.updateOne({ _id: t.student }, { $set: { payUrl: 'https://evil.example/links?code=x' } }, { runValidators: true })).rejects.toThrow();
 
     // "I have paid", twice: one claim, one message to the owner, still unpaid.
     await api().post(`${t.pay}/upi`).expect(201);

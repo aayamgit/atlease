@@ -48,11 +48,11 @@ async function bedOf(studentId: string) {
 export async function upiFor(ctx: Pick<PayContext, 'm' | 'studentId' | 'hostelId'>): Promise<UpiDirectDTO | null> {
   const upi = await getHostelUpi(ctx.m.organizationId, ctx.hostelId);
   if (!upi?.enabled) return null;
-  const [student, bed] = await Promise.all([Student.findById(ctx.studentId).select('name').lean(), bedOf(ctx.studentId)]);
+  const [student, bed] = await Promise.all([Student.findById(ctx.studentId).select('name payUrl').lean(), bedOf(ctx.studentId)]);
   const first = student?.name.trim().split(/\s+/)[0] ?? 'Rent';
   // Some UPI apps refuse notes with symbols.
   const note = [first, bed.room].filter(Boolean).join(' ').replace(/[^\p{L}\p{M}\p{N} ]/gu, '').slice(0, 40);
-  return { vpa: upi.vpa, payeeName: upi.payeeName, note, phone: upi.phone || null, qr: upi.qr || null };
+  return { vpa: upi.vpa, payeeName: upi.payeeName, note, phone: upi.phone || null, payUrl: student?.payUrl || null, qr: upi.qr || null };
 }
 
 /** What the page says about the tenant's last "I have paid": waiting, or not found by the owner. */
