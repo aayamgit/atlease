@@ -49,6 +49,9 @@ describe('business websites', () => {
     const site = (await api().get(`/v1/public/sites/${slug}`).expect(200)).body.data as PublicSiteDTO;
     expect(site.hostels[0]).toMatchObject({ name: hostel.name, photos: [{ id: photoId, category: 'exterior' }] });
     expect(site.hostels[0]!.rooms.every((r) => r.fromRent >= 50_000)).toBe(true);
+    const beds = rooms.slice(1).map((r) => r.beds.length);
+    expect(site.hostels[0]!.rooms.length).toBeGreaterThan(0);
+    expect(site.hostels[0]!.rooms.every((r) => beds.includes(r.seats))).toBe(true);
     expect(JSON.stringify(site)).not.toContain(owner.organizationId);
     await api().get(`/v1/public/sites/${slug}/photos/${photoId}`).expect(200).expect('content-type', /image\/jpeg/);
 

@@ -51,7 +51,7 @@ export interface PublicSiteDTO {
     phones: string[];
     messEnabled: boolean;
     photos: Array<{ id: string; category: HostelPhotoCategory }>;
-    /** Kinds of room with the lowest monthly rent and caution money per bed, in paise. */
-    rooms: Array<{ type: RoomType; ac: boolean; fromRent: number; fromCaution: number }>;
+    /** Kinds of room by how many beds they really have, with the lowest monthly rent and caution money per bed, in paise. */
+    rooms: Array<{ type: RoomType; seats: number; ac: boolean; fromRent: number; fromCaution: number }>;
   }>;
 }

@@ -1,4 +1,4 @@
-import { formatINR, HOSTEL_CATEGORY_LABELS, UNIT_TYPE_LABELS, type RoomType } from '@atlease/shared';
+import { formatINR, HOSTEL_CATEGORY_LABELS, ROOM_TYPE_CAPACITY, UNIT_TYPE_LABELS, type PublicSiteDTO } from '@atlease/shared';
 import type { Metadata } from 'next';
 import { ContactDetails, getSite, SitePage, type SiteParams } from './site';
 
@@ -8,12 +8,19 @@ export async function generateMetadata({ params }: { params: SiteParams }): Prom
   return { title: { absolute: site.name }, description: `${site.name}${city ? `, ${city}` : ''}: rooms, monthly rent and contact details.` };
 }
 
-const ROOM_NAMES: Record<RoomType, string> = {
-  single: 'Single room',
-  double: 'Double sharing',
-  triple: 'Triple sharing',
-  dormitory: 'Dormitory',
-};
+type Hostel = PublicSiteDTO['hostels'][number];
+
+// The API sends the number of beds; the type is for the moments after a deploy when it does not yet.
+const seatsOf = (r: Hostel['rooms'][number]) => r.seats ?? ROOM_TYPE_CAPACITY[r.type];
+const roomName = (r: Hostel['rooms'][number]) => (seatsOf(r) ? `${seatsOf(r)} seater room` : 'Dormitory');
+
+/** Opens WhatsApp to the hostel with the room already written; the hostel confirms and sends the admission form. */
+function bookLink(hostel: Hostel, room: Hostel['rooms'][number]): string | null {
+  const phone = hostel.phones[0]?.replace(/\D/g, '');
+  if (!phone) return null;
+  const text = `Hello, I want to book a ${roomName(room)} (${room.ac ? 'AC' : 'Non-AC'}) at ${hostel.name}. Rent shown: ${formatINR(room.fromRent)} per bed per month. Is a bed available?`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+}
 
 /** A business's home page: each hostel with photos, rooms and rents. */
 export default function SiteHome({ params }: { params: SiteParams }) {
@@ -53,19 +60,30 @@ export default function SiteHome({ params }: { params: SiteParams }) {
               ) : null}
               {h.rooms.length > 0 ? (
                 <div>
-                  <h3 className="mb-3 text-lg font-bold">Rooms and rent</h3>
+                  <h3 className="mb-3 text-lg font-bold">Book a room</h3>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {h.rooms.map((r) => (
-                      <div key={`${r.type}-${String(r.ac)}`} className="rounded-2xl border border-slate-200 p-5">
+                    {h.rooms.map((r) => {
+                      const book = bookLink(h, r);
+                      return (
+                      <div key={`${roomName(r)}-${String(r.ac)}`} className="flex flex-col rounded-2xl border border-slate-200 p-5">
                         <p className="font-bold">
-                          {ROOM_NAMES[r.type]} · {r.ac ? 'AC' : 'Non-AC'}
+                          {roomName(r)} · {r.ac ? 'AC' : 'Non-AC'}
                         </p>
                         <p className="mt-1 text-2xl font-extrabold">{formatINR(r.fromRent)}</p>
                         <p className="text-sm text-slate-600">per bed per month, starting price</p>
                         {r.fromCaution > 0 ? <p className="mt-2 text-sm text-slate-600">Refundable caution money from {formatINR(r.fromCaution)}</p> : null}
+                        {book ? (
+                          <a href={book} target="_blank" rel="noreferrer" className="mt-4 rounded-xl bg-[#1F2266] px-4 py-3 text-center font-bold text-white hover:bg-[#191b55]">
+                            Book now
+                          </a>
+                        ) : null}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
+                  <p className="mt-3 text-sm text-slate-600">
+                    Book now opens WhatsApp. We check that a bed is free, then send you the admission form and payment link.
+                  </p>
                 </div>
               ) : null}
             </section>

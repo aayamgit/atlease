@@ -10,7 +10,7 @@ import { conflict, notFound } from '../../lib/errors';
 import { idOf, isDuplicateKeyError } from '../../lib/ids';
 import { logger } from '../../lib/logger';
 import { Organization } from '../../models/identity';
-import { Hostel, Room } from '../../models/property';
+import { Bed, Hostel, Room } from '../../models/property';
 
 /** Rooms cheaper than this (₹500) are for testing payments and stay off the website. */
 const MIN_SHOWN_RENT = 50_000;
@@ -134,6 +134,10 @@ export async function getPublicSite(slug: string): Promise<PublicSiteDTO> {
     .sort({ monthlyRent: 1 })
     .lean();
 
+  const beds = await Bed.find({ roomId: { $in: rooms.map((r) => r._id) }, deletedAt: null }).select('roomId').lean();
+  const seats = new Map<string, number>();
+  for (const b of beds) seats.set(idOf(b.roomId), (seats.get(idOf(b.roomId)) ?? 0) + 1);
+
   return {
     slug: org.siteSlug,
     name: org.name,
@@ -141,10 +145,13 @@ export async function getPublicSite(slug: string): Promise<PublicSiteDTO> {
     hostels: hostels.map((h) => {
       const kinds = new Map<string, PublicSiteDTO['hostels'][number]['rooms'][number]>();
       for (const r of rooms.filter((x) => idOf(x.hostelId) === idOf(h._id))) {
-        const key = `${r.type}:${r.ac}`;
+        const count = seats.get(idOf(r._id)) ?? 0;
+        if (count === 0) continue;
+        // By beds, not the room's type: a "double" can have had a third bed added.
+        const key = `${count}:${r.ac}`;
         const kind = kinds.get(key);
         // Cheapest first, so the first room of a kind has its lowest rent.
-        if (!kind) kinds.set(key, { type: r.type, ac: r.ac, fromRent: r.monthlyRent, fromCaution: r.cautionMoney });
+        if (!kind) kinds.set(key, { type: r.type, seats: count, ac: r.ac, fromRent: r.monthlyRent, fromCaution: r.cautionMoney });
         else kind.fromCaution = Math.min(kind.fromCaution, r.cautionMoney);
       }
       return {
@@ -157,7 +164,7 @@ export async function getPublicSite(slug: string): Promise<PublicSiteDTO> {
         phones: h.contactPhones?.length ? h.contactPhones : h.contactPhone ? [h.contactPhone] : [],
         messEnabled: h.messEnabled !== false,
         photos: h.photos.map((p) => ({ id: idOf(p._id), category: p.category })),
-        rooms: [...kinds.values()],
+        rooms: [...kinds.values()].sort((a, b) => a.seats - b.seats),
       };
     }),
   };
