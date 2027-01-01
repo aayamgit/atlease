@@ -329,7 +329,8 @@ export async function senderOf(userId: string): Promise<{ userId: string; name: 
 /** Saves an outgoing message as pending, sends it, and records what WhatsApp said. */
 export async function sendOut(
   chat: WaChatDoc,
-  sender: { userId: string; name: string },
+  /** No userId: the server sent it by itself. */
+  sender: { userId?: string; name: string },
   fields: { type: string; text?: string | undefined; mediaKey?: string | undefined; mimeType?: string; fileName?: string; fileSize?: number; templateName?: string },
   send: () => Promise<SendResult>,
 ) {

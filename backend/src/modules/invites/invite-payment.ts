@@ -27,6 +27,9 @@ async function submittedInvite(token: string): Promise<PayContext> {
   if (invite.status !== 'submitted' || !invite.studentId) {
     throw new AppError(409, 'FORM_NOT_SUBMITTED', 'Please fill in and submit the form first.');
   }
+  if (invite.formOnly) {
+    throw new AppError(409, 'NO_PAYMENT_STEP', 'This link is only for the form. Your hostel will send you a payment link.');
+  }
   if (!invite.submittedAt || Date.now() - invite.submittedAt.getTime() > PAY_WINDOW_MS) {
     throw new AppError(410, 'PAYMENT_LINK_EXPIRED', 'This payment link has expired. Please pay at the hostel or in the atLease app.');
   }

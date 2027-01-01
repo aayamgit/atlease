@@ -3,13 +3,14 @@ import { startOfMonth } from '../src/lib/dates';
 import { notifyPaymentReceived } from '../src/modules/billing/receipt-notify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../src/config/env';
+import { WaMessage } from '../src/models/whatsapp';
 import { api, bearer, createOwner, nextPhone, setupHostel, studentInput } from './helpers';
 
 describe('admission link on WhatsApp', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    env.WHATSAPP_API_URL = undefined;
-    env.WHATSAPP_API_KEY = undefined;
+    env.WHATSAPP_META_TOKEN = undefined;
+    env.WHATSAPP_PHONE_NUMBER_ID = undefined;
   });
 
   it('sends the approved template with the name, hostel and form button', async () => {
@@ -30,12 +31,12 @@ describe('admission link on WhatsApp', () => {
     // Not set up yet: refused, nothing sent.
     expect((await send(token).expect(503)).body.error.code).toBe('WHATSAPP_NOT_SET_UP');
 
-    env.WHATSAPP_API_URL = 'https://crmapi.example.test/whatsapp/waba/v1/messages';
-    env.WHATSAPP_API_KEY = 'test-key';
+    env.WHATSAPP_META_TOKEN = 'test-token';
+    env.WHATSAPP_PHONE_NUMBER_ID = '1000';
     const calls: Array<{ url: string; headers: Headers; body: Record<string, any> }> = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       calls.push({ url, headers: new Headers(init.headers), body: JSON.parse(String(init.body)) });
-      return new Response(JSON.stringify({ messaging_channel: 'whatsapp', message: { queue_id: 'q-1', message_status: 'queued' } }), { status: 200 });
+      return new Response(JSON.stringify({ messages: [{ id: 'wamid.auto-1' }] }), { status: 200 });
     });
 
     // Only someone holding the link's code can send it.
@@ -44,7 +45,12 @@ describe('admission link on WhatsApp', () => {
 
     expect((await send(token).expect(200)).body.data).toEqual({ queued: true });
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.headers.get('api-key')).toBe('test-key');
+    expect(calls[0]!.url).toMatch(/^https:\/\/graph\.facebook\.com\/v[\d.]+\/1000\/messages$/);
+    expect(calls[0]!.headers.get('authorization')).toBe('Bearer test-token');
+    // Kept in the live chat with its delivery, but never with the link's secret code.
+    const saved = await WaMessage.findOne({ waMessageId: 'wamid.auto-1' }).lean();
+    expect(saved).toMatchObject({ status: 'sent', templateName: 'admission_form_link', text: 'Riya Sharma · Sunrise Boys Hostel' });
+    expect(JSON.stringify(saved)).not.toContain(token);
     expect(calls[0]!.body).toMatchObject({
       to: phone.replace('+', ''),
       type: 'template',
@@ -53,13 +59,13 @@ describe('admission link on WhatsApp', () => {
         language: { code: 'en' },
         components: [
           { type: 'body', parameters: [{ type: 'text', text: 'Riya Sharma' }, { type: 'text', text: 'Sunrise Boys Hostel' }] },
-          { type: 'button', sub_type: 'url', index: 0, parameters: [{ type: 'text', text: token }] },
+          { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: token }] },
         ],
       },
     });
 
-    // The provider refusing it shows as an error, not a silent success.
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ success: false, error: 'template not found' }), { status: 200 }));
+    // WhatsApp refusing it shows as an error, not a silent success.
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: { code: 132001, message: 'template not found' } }), { status: 400 }));
     expect((await send(token).expect(502)).body.error.code).toBe('WHATSAPP_FAILED');
   });
 
@@ -76,12 +82,12 @@ describe('admission link on WhatsApp', () => {
     // Not set up: skipped and said so.
     expect((await remind()).body.data as ReminderResultDTO).toMatchObject({ whatsappReady: false, whatsapp: { sent: 0, skipped: 1 } });
 
-    env.WHATSAPP_API_URL = 'https://crmapi.example.test/whatsapp/waba/v1/messages';
-    env.WHATSAPP_API_KEY = 'test-key';
+    env.WHATSAPP_META_TOKEN = 'test-token';
+    env.WHATSAPP_PHONE_NUMBER_ID = '1000';
     const calls: Array<Record<string, any>> = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       calls.push(JSON.parse(String(init.body)));
-      return new Response(JSON.stringify({ message: { queue_id: 'q-2', message_status: 'queued' } }), { status: 200 });
+      return new Response(JSON.stringify({ messages: [{ id: 'wamid.auto-2' }] }), { status: 200 });
     });
     expect((await remind()).body.data as ReminderResultDTO).toMatchObject({ whatsappReady: true, whatsapp: { sent: 1, failed: 0 } });
     const [body, button] = calls[0]!.template.components;
@@ -104,12 +110,12 @@ describe('admission link on WhatsApp', () => {
       .body.data as ReceiptDTO;
     expect((await notifyPaymentReceived(receipt.id)).whatsapp).toBe('skipped');
 
-    env.WHATSAPP_API_URL = 'https://crmapi.example.test/whatsapp/waba/v1/messages';
-    env.WHATSAPP_API_KEY = 'test-key';
+    env.WHATSAPP_META_TOKEN = 'test-token';
+    env.WHATSAPP_PHONE_NUMBER_ID = '1000';
     const calls: Array<Record<string, any>> = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       calls.push(JSON.parse(String(init.body)));
-      return new Response(JSON.stringify({ message: { queue_id: 'q-3', message_status: 'queued' } }), { status: 200 });
+      return new Response(JSON.stringify({ messages: [{ id: 'wamid.auto-3' }] }), { status: 200 });
     });
     expect((await notifyPaymentReceived(receipt.id)).whatsapp).toBe('sent');
     const [body, button] = calls[0]!.template.components;

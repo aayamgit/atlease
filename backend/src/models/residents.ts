@@ -83,6 +83,8 @@ const studentSchema = new Schema(
     status: { type: String, enum: STUDENT_STATUSES, default: 'lead', required: true },
     currentStayId: { type: ObjectId, ref: 'Stay', default: null },
     currentBedId: { type: ObjectId, ref: 'Bed', default: null },
+    /** No automatic rent reminders until the hostel sends this tenant the first one by hand. */
+    autoRemindersPaused: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

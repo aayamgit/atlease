@@ -89,7 +89,11 @@ export async function sendReminders(
   ]);
   const dueBy = new Map(owing.map((r) => [idOf(r._id), r]));
 
-  const students = await Student.find({ _id: { $in: owing.map((r) => r._id) }, status: { $in: REMINDED_STATUSES } })
+  const students = await Student.find({
+    _id: { $in: owing.map((r) => r._id) },
+    status: { $in: REMINDED_STATUSES },
+    ...(options.auto ? { autoRemindersPaused: { $ne: true } } : {}),
+  })
     .select('name phone hostelId')
     .lean();
   const [hostels, logins] = await Promise.all([
@@ -192,7 +196,11 @@ export async function sendReminders(
 
     const fields = { amount: due, sms: smsState, whatsapp: waState, push: pushed };
     if (log) await ReminderLog.updateOne({ _id: log._id }, { $set: fields });
-    else await ReminderLog.create({ organizationId: m.organizationId, studentId: student._id, date: today, auto: false, sentBy: actorUserId, ...fields });
+    else {
+      await ReminderLog.create({ organizationId: m.organizationId, studentId: student._id, date: today, auto: false, sentBy: actorUserId, ...fields });
+      // The hostel has now asked for rent itself, so the morning reminders may follow from here on.
+      await Student.updateOne({ _id: student._id, autoRemindersPaused: true }, { $set: { autoRemindersPaused: false } });
+    }
   }
   return result;
 }

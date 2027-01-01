@@ -2,7 +2,7 @@
  * Makes a demo business with made-up data: for app store screenshots and for the reviewers' demo
  * login. Run it with messages switched off so nobody gets an SMS or WhatsApp:
  *
- *   SMS_PROVIDER=console WHATSAPP_API_KEY= npx tsx scripts/seed-demo-business.ts
+ *   SMS_PROVIDER=console WHATSAPP_META_TOKEN= npx tsx scripts/seed-demo-business.ts
  *
  * It goes through the API (in this process, not over the network), so the data is exactly what the
  * app would make. Stops if the demo owner already exists.
@@ -18,8 +18,8 @@ const OWNER_PHONE = '+919000012345';
 const OWNER_PASSWORD = 'atlease-demo-2026';
 
 async function main() {
-  if (env.SMS_PROVIDER !== 'console' || env.WHATSAPP_API_KEY) {
-    throw new Error('Run with SMS_PROVIDER=console and WHATSAPP_API_KEY= so no real messages go out.');
+  if (env.SMS_PROVIDER !== 'console' || env.WHATSAPP_META_TOKEN) {
+    throw new Error('Run with SMS_PROVIDER=console and WHATSAPP_META_TOKEN= so no real messages go out.');
   }
   if (!env.OTP_DEV_CODE) throw new Error('Needs OTP_DEV_CODE (local only).');
   await connectDb();

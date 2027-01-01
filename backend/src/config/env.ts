@@ -91,11 +91,8 @@ const schema = z
     SMS_RECEIPT_TEMPLATE: smsText,
     SMS_RECEIPT_TEMPLATE_ID: z.string().optional(),
 
-    /** WhatsApp Business messages through wa0.in (Aayam). Off unless the URL and key are set. */
-    WHATSAPP_API_URL: z.url().optional(),
-    WHATSAPP_API_KEY: z.string().optional(),
     WHATSAPP_WABA_ID: tokenValue,
-    /** Meta WhatsApp Cloud API (graph.facebook.com): access token, sending number's id and Graph version. Used by the admin's template page. */
+    /** Meta WhatsApp Cloud API (graph.facebook.com): access token, sending number's id and Graph version. Every WhatsApp message goes through it. */
     WHATSAPP_META_TOKEN: tokenValue,
     WHATSAPP_PHONE_NUMBER_ID: tokenValue,
     WHATSAPP_API_VERSION: tokenValue.transform((v) => v ?? 'v25.0'),

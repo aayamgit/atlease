@@ -678,6 +678,8 @@ export interface PublicInviteDTO {
   expiresAt: string;
   /** Which papers the tenant has uploaded so far. */
   documents: StudentDocumentKind[];
+  /** The link is for the form only: no payment step after it. */
+  formOnly: boolean;
 }
 
 /* ------------------------------- mess, in / out ------------------------------- */

@@ -368,16 +368,22 @@ export default function JoinForm() {
           <p className="text-3xl">✅</p>
           <p className="mt-2 text-lg font-bold text-[#16194A]">Form submitted</p>
           <p className="mt-1 text-slate-600">
-            Welcome to {done ?? invite.hostel.name}! Your bed {invite.bedLabel} is booked from {longDate(invite.admissionDate)}. You can log in to
-            the atLease app with your mobile number.
+            {invite.formOnly
+              ? `Thank you! Your details for bed ${invite.bedLabel} at ${done ?? invite.hostel.name} are saved. There is nothing to pay here.`
+              : `Welcome to ${done ?? invite.hostel.name}! Your bed ${invite.bedLabel} is booked from ${longDate(invite.admissionDate)}.`}{' '}
+            You can log in to the atLease app with your mobile number.
           </p>
         </div>
+        {invite.formOnly ? null : (
+          <>
         <div>
           <p className="text-xs font-bold tracking-wider text-[#1F2266]">LAST STEP</p>
           <h2 className="mt-1 text-2xl font-bold text-[#16194A]">Payment</h2>
           <p className="mt-0.5 text-sm text-slate-500">Pay online, or in cash to the hostel (confirmed with an OTP).</p>
         </div>
         <InvitePayment base={`/v1/public/invites/${encodeURIComponent(token)}/payment`} />
+          </>
+        )}
       </>,
     );
   }

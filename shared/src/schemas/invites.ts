@@ -21,6 +21,8 @@ export const createInviteSchema = z
     cautionMoney: paiseSchema.optional(),
     /** One-time extra amount (admission fee etc.), added to the first bill. */
     extraAmount: paiseSchema.optional(),
+    /** For a tenant who already lives here: the link takes the form only and never asks for money. */
+    formOnly: z.boolean().optional(),
   })
   .refine((v) => v.expectedCheckoutDate > v.admissionDate, {
     message: 'Check-out date must be after the joining date',

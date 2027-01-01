@@ -23,6 +23,8 @@ const admissionInviteSchema = new Schema(
     cautionMoney: { type: Number, min: 0 },
     /** One-time extra amount (admission fee), added to the first bill. */
     extraAmount: { type: Number, min: 0, default: 0 },
+    /** The tenant already lives here: no payment step, and no automatic reminders at first. */
+    formOnly: { type: Boolean, default: false },
     tokenHash: { type: String, required: true, unique: true },
     status: { type: String, enum: INVITE_STATUSES, default: 'pending', required: true },
     expiresAt: { type: Date, required: true },

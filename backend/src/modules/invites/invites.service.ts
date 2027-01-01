@@ -92,6 +92,7 @@ export async function createInvite(
           monthlyRent: input.monthlyRent,
           cautionMoney: input.cautionMoney,
           extraAmount: input.extraAmount ?? 0,
+          formOnly: input.formOnly ?? false,
           tokenHash: sha256(token),
           expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 86_400_000),
           createdBy: actorUserId,
@@ -192,6 +193,7 @@ export async function getPublicInvite(token: string): Promise<PublicInviteDTO> {
     admissionDate: invite.admissionDate,
     expiresAt: invite.expiresAt.toISOString(),
     documents: invite.documents.map((d) => d.kind),
+    formOnly: invite.formOnly ?? false,
   };
 }
 
@@ -263,10 +265,11 @@ export async function submitInvite(token: string, input: SubmitInviteInput): Pro
     { _id: invite._id },
     { $set: { status: 'submitted', studentId: student.id, submittedAt: new Date() } },
   );
+  if (invite.formOnly) await Student.updateOne({ _id: student.id }, { $set: { autoRemindersPaused: true } });
   // Whoever sent the link hears that the form is in.
   await notify([invite.createdBy], {
     title: `${student.name} filled the admission form`,
-    body: `Bed ${student.bedLabel ?? ''} at ${hostel.name}. The admission is done; check the details and take the first payment.`,
+    body: `Bed ${student.bedLabel ?? ''} at ${hostel.name}. The admission is done; check the details${invite.formOnly ? '' : ' and take the first payment'}.`,
     kind: 'admission',
     data: { studentId: student.id },
     organizationId: invite.organizationId,

@@ -288,7 +288,11 @@ export async function listChatTemplates(): Promise<{ ok: true; templates: ChatTe
 export const fillTemplate = (text: string, params: string[]) =>
   text.replace(/\{\{\s*(\d+)\s*\}\}/g, (all, n) => params[Number(n) - 1] ?? all);
 
-export function sendTemplate(to: string, t: ChatTemplate, bodyParams: string[], linkParam?: string, media?: HeaderMedia): Promise<SendResult> {
+/** A template the server knows by name: no lookup of its parts first. `link` ends its first link button. */
+export const sendTemplateByName = (to: string, name: string, language: string, body: string[], link?: string): Promise<SendResult> =>
+  sendTemplate(to, { name, language, headerFile: null, linkButtonIndex: link === undefined ? null : 0 }, body, link);
+
+export function sendTemplate(to: string, t: Pick<ChatTemplate, 'name' | 'language' | 'headerFile' | 'linkButtonIndex'>, bodyParams: string[], linkParam?: string, media?: HeaderMedia): Promise<SendResult> {
   const components: Record<string, unknown>[] = [];
   if (t.headerFile && media) components.push(headerFileComponent(t.headerFile, media));
   if (bodyParams.length > 0) components.push({ type: 'body', parameters: bodyParams.map((text) => ({ type: 'text', text })) });
