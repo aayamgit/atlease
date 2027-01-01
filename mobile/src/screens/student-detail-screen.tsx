@@ -13,7 +13,7 @@ import { api, ApiError } from '@/lib/api';
 import { confirmAction } from '@/lib/confirm';
 import { useStudentAccount } from '@/lib/finance';
 import { hostelPhotoSource, pickPhotos, uploadStudentDocument } from '@/lib/photos';
-import { useStudent } from '@/lib/queries';
+import { useHostels, useStudent } from '@/lib/queries';
 import { useCan, useRoleBase } from '@/lib/roles';
 import { RingSheet, type RingTarget } from '@/components/ring-sheet';
 import { STUDENT_STATUS_LABEL } from './students-screen';
@@ -155,6 +155,7 @@ export default function StudentDetailScreen() {
   const canCharge = useCan('fee.manage');
   const { data: student, isLoading, error, refetch, isRefetching } = useStudent(studentId);
   const account = useStudentAccount(studentId, canReadFees);
+  const hostels = useHostels(canEdit);
   const [tab, setTab] = useState<Tab>('overview');
   const [checkingOut, setCheckingOut] = useState(false);
 
@@ -180,6 +181,10 @@ export default function StudentDetailScreen() {
       setCheckingOut(false);
     }
   };
+
+  const openMove = (to: 'room' | 'hostel') => router.push({ pathname: `${base}/move-tenant/[studentId]`, params: { studentId: student.id, to } });
+  const canMove = canEdit && RESIDENT.includes(student.status) && Boolean(student.bedLabel);
+  const hasOtherHostel = (hostels.data ?? []).some((h) => h.id !== student.hostel?.id && h.status === 'active');
 
   const refresh = () => {
     void refetch();
@@ -213,6 +218,7 @@ export default function StudentDetailScreen() {
               student={student}
               onCheckout={canCheckout && RESIDENT.includes(student.status) ? () => void checkout() : null}
               checkingOut={checkingOut}
+              onMove={canMove ? { room: () => openMove('room'), hostel: hasOtherHostel ? () => openMove('hostel') : null } : null}
             />
           ) : tab === 'fees' ? (
             <FeesTab student={student} account={canReadFees ? account : null} />

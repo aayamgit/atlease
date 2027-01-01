@@ -111,6 +111,37 @@ describe('student lifecycle', () => {
     expect(back.stays).toHaveLength(2);
   });
 
+  it('moves a tenant to another hostel of the same owner, and not to someone else’s', async () => {
+    const owner = await createOwner();
+    const { hostel, rooms: from } = await setupHostel(owner.token);
+    const { hostel: second, rooms: to } = await setupHostel(owner.token, { name: 'Moonlight Boys Hostel', code: 'MOON' });
+    const { hostel: girls, rooms: girlsRooms } = await setupHostel(owner.token, { name: 'Star Girls Hostel', code: 'STAR', category: 'girls' });
+    const stranger = await createOwner();
+    const { rooms: foreign } = await setupHostel(stranger.token);
+    const input = studentInput();
+    const student = (
+      await api()
+        .post(`/v1/hostels/${hostel.id}/admissions`)
+        .set(bearer(owner.token))
+        .send({ expectedCheckoutDate: '2099-12-31', student: input, bedId: from[0]!.beds[0]!.id, admissionDate: todayISO() })
+        .expect(201)
+    ).body.data as StudentDetailDTO;
+    const move = (bedId: string) => api().post(`/v1/students/${student.id}/transfer`).set(bearer(owner.token)).send({ toBedId: bedId, monthlyRent: 800_000 });
+
+    await move(foreign[0]!.beds[0]!.id).expect(404);
+    expect((await move(girlsRooms[0]!.beds[0]!.id).expect(400)).body.error.code).toBe('GENDER_MISMATCH');
+    expect((await rooms(owner.token, girls.id))[0]!.beds[0]!.status).toBe('available');
+
+    const moved = (await move(to[0]!.beds[0]!.id).expect(200)).body.data as StudentDetailDTO;
+    expect(moved.hostel).toMatchObject({ id: second.id, name: 'Moonlight Boys Hostel' });
+    expect(moved.currentStay).toMatchObject({ hostelId: second.id, monthlyRent: 800_000 });
+    expect((await rooms(owner.token, hostel.id))[0]!.beds[0]!.status).toBe('available');
+    expect((await rooms(owner.token, second.id))[0]!.beds[0]).toMatchObject({ status: 'occupied', student: { id: student.id } });
+    // Their login follows them to the new hostel.
+    const session = await login(input.phone as string);
+    expect((await api().get('/v1/my/home').set(bearer(session.accessToken)).expect(200)).body.data.hostel.id).toBe(second.id);
+  });
+
   it('reserves the bed when the admission date is in the future', async () => {
     const owner = await createOwner();
     const { hostel, rooms: list } = await setupHostel(owner.token);

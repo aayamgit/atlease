@@ -32,10 +32,13 @@ export function OverviewTab({
   student,
   onCheckout,
   checkingOut,
+  onMove,
 }: {
   student: StudentDetailDTO;
   onCheckout: (() => void) | null;
   checkingOut: boolean;
+  /** Opens the move screen; null when this tenant cannot be moved. `hostel` is left out with a single hostel. */
+  onMove: { room: () => void; hostel: (() => void) | null } | null;
 }) {
   const theme = useTheme();
   const base = useRoleBase();
@@ -165,6 +168,15 @@ export function OverviewTab({
         ))}
       </Panel>
 
+      {onMove ? (
+        <Panel title="Move tenant">
+          <View style={styles.moveRow}>
+            <Button title="Change room" variant="secondary" onPress={onMove.room} style={styles.flex} />
+            {onMove.hostel ? <Button title="Another hostel" variant="secondary" onPress={onMove.hostel} style={styles.flex} /> : null}
+          </View>
+        </Panel>
+      ) : null}
+
       {onCheckout ? (
         <Pressable
           accessibilityRole="button"
@@ -183,6 +195,7 @@ export function OverviewTab({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   dueRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  moveRow: { flexDirection: 'row', gap: Spacing.md },
   due: { fontSize: 30, lineHeight: 38, fontWeight: '800' },
   figures: { flexDirection: 'row', gap: Spacing.md, paddingVertical: Spacing.xs },
   idLine: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.md },
