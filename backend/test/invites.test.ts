@@ -104,6 +104,42 @@ describe('admission links', () => {
     expect(again.body.error.code).toBe('INVITE_USED');
   });
 
+  it('lists someone with an open link as reserved until the form is in or the link is cancelled', async () => {
+    const { owner, hostel, bed, phone, invite } = await setup();
+    const list = async (qs: string) => (await api().get(`/v1/students?${qs}`).set(bearer(owner.token)).expect(200)).body;
+
+    const reserved = await list('status=reserved');
+    expect(reserved.meta.total).toBe(1);
+    expect(reserved.data[0]).toMatchObject({
+      name: 'Riya Sharma', phone, status: 'reserved', bedLabel: bed.label, pendingInviteId: invite.id, hostel: { id: hostel.id },
+    });
+    expect((await list('status=active')).data).toEqual([]);
+    expect((await list('q=riya')).meta.total).toBe(1);
+    expect((await list('q=nobody')).meta.total).toBe(0);
+
+    // Mixed with tenants in A to Z order, over pages.
+    const rooms = (await api().get(`/v1/hostels/${hostel.id}/rooms`).set(bearer(owner.token)).expect(200)).body.data as RoomDTO[];
+    const free = rooms.flatMap((r) => r.beds).filter((b) => b.status === 'available');
+    for (const [n, name] of ['Zoya Khan', 'Aman Jain'].entries()) {
+      await api()
+        .post(`/v1/hostels/${hostel.id}/invites`)
+        .set(bearer(owner.token))
+        .send({ expectedCheckoutDate: '2099-12-31', name, phone: nextPhone(), bedId: free[n]!.id, admissionDate: '2026-12-10' })
+        .expect(201);
+    }
+    const token = tokenOf(invite.link);
+    await api().post(`/v1/public/invites/${token}/otp`).expect(200);
+    await api().post(`/v1/public/invites/${token}/submit`).send({ code: TEST_OTP, student: { ...studentForm, name: 'Riya Sharma' } }).expect(201);
+    const pages = await Promise.all([1, 2, 3, 4].map((page) => list(`limit=1&page=${page}`)));
+    expect(pages.map((p) => p.data[0]?.name)).toEqual(['Aman Jain', 'Riya Sharma', 'Zoya Khan', undefined]);
+    expect(pages.map((p) => p.data[0]?.pendingInviteId === null)).toEqual([false, true, false, false]);
+    expect(pages[0].meta.total).toBe(3);
+
+    const zoya = pages[2].data[0].pendingInviteId;
+    await api().delete(`/v1/hostels/${hostel.id}/invites/${zoya}`).set(bearer(owner.token)).expect(204);
+    expect((await list('status=reserved')).data.map((s: { name: string }) => s.name)).toEqual(['Aman Jain']);
+  });
+
   it('refuses a wrong OTP without admitting anyone', async () => {
     const { owner, hostel, token } = await setup();
     await api().post(`/v1/public/invites/${token}/otp`).expect(200);

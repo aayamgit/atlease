@@ -92,7 +92,7 @@ export default function StudentsPage() {
                   <td className="px-5 py-3">{s.bedLabel ?? '—'}</td>
                   <td className="px-5 py-3">{s.institutionName ?? '—'}</td>
                   <td className="px-5 py-3">{s.admissionDate ?? '—'}</td>
-                  <td className="px-5 py-3">{STATUS_LABEL[s.status]}</td>
+                  <td className="px-5 py-3">{s.pendingInviteId ? 'Reserved (form not filled)' : STATUS_LABEL[s.status]}</td>
                 </tr>
               ))}
               {list.data && list.data.data.length === 0 && (

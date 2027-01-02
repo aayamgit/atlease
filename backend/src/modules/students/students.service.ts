@@ -20,10 +20,11 @@ import { withTransaction } from '../../lib/db';
 import { badRequest, conflict, notFound } from '../../lib/errors';
 import { idOf } from '../../lib/ids';
 import { Membership, User } from '../../models/identity';
+import { AdmissionInvite } from '../../models/invites';
 import { Bed, Hostel, Room, type HostelDoc } from '../../models/property';
 import { BedAllocation, Stay, Student } from '../../models/residents';
 import { createAdmissionInvoices } from '../billing/invoices';
-import { toStudentDetailDTO, toStudentListItemDTO, type ListContext } from './students.dto';
+import { inviteToListItemDTO, toStudentDetailDTO, toStudentListItemDTO, type ListContext } from './students.dto';
 
 const RESIDENT: readonly StudentStatus[] = RESIDENT_STUDENT_STATUSES;
 
@@ -85,6 +86,10 @@ async function findAccessibleStudent(m: MembershipContext, studentId: string) {
   return student;
 }
 
+/**
+ * One page of tenants. People who were sent an admission link and have not filled in the form yet
+ * are listed with them as reserved (see `pendingInviteId`), as a bed is already kept for them.
+ */
 export async function listStudents(
   m: MembershipContext,
   query: {
@@ -98,41 +103,64 @@ export async function listStudents(
   },
 ): Promise<PaginatedResponse<StudentListItemDTO>> {
   const filter: Record<string, unknown> = { organizationId: m.organizationId };
+  const inviteFilter: Record<string, unknown> = { organizationId: m.organizationId, status: 'pending', expiresAt: { $gt: new Date() } };
   if (query.hostelId) {
     if (!canAccessHostel(m, query.hostelId)) throw notFound('Hostel');
     filter.hostelId = query.hostelId;
   } else if (m.hostelAccess !== 'all') {
     filter.hostelId = { $in: m.hostelIds };
   }
+  if (filter.hostelId) inviteFilter.hostelId = filter.hostelId;
   if (query.status) filter.status = query.status;
   if (query.floorId) {
     // The floor's rooms, then their beds: a tenant is on the floor their current bed is on.
     const rooms = await Room.find({ organizationId: m.organizationId, floorId: query.floorId }).select('_id').lean();
     const beds = await Bed.find({ organizationId: m.organizationId, roomId: { $in: rooms.map((r) => r._id) } }).select('_id').lean();
     filter.currentBedId = { $in: beds.map((b) => b._id) };
+    inviteFilter.bedId = filter.currentBedId;
   }
   if (query.q) {
     const digits = query.q.replace(/\D/g, '');
-    filter.$or = [
+    const nameOrPhone = [
       { name: new RegExp(escapeRegex(query.q), 'i') },
-      { memberCode: query.q.trim().toUpperCase() },
       ...(digits.length >= 3 ? [{ phone: new RegExp(escapeRegex(digits)) }] : []),
     ];
+    filter.$or = [...nameOrPhone, { memberCode: query.q.trim().toUpperCase() }];
+    inviteFilter.$or = nameOrPhone;
   }
 
-  const [total, students] = await Promise.all([
+  const sort: Record<string, 1 | -1> = query.sort === 'newest' ? { createdAt: -1, _id: 1 } : { name: 1, _id: 1 };
+  const skip = (query.page - 1) * query.limit;
+  const withInvites = !query.status || query.status === 'reserved';
+  const [studentTotal, invites] = await Promise.all([
     Student.countDocuments(filter),
-    Student.find(filter)
-      .collation({ locale: 'en' })
-      .sort(query.sort === 'newest' ? { createdAt: -1 } : { name: 1 })
-      .skip((query.page - 1) * query.limit)
-      .limit(query.limit)
-      .lean(),
+    // Never many: each open link keeps one bed.
+    withInvites ? AdmissionInvite.find(inviteFilter).collation({ locale: 'en' }).sort(sort).lean() : [],
   ]);
-  const ctx = await buildListContext(m.organizationId, students);
+  // With links to mix in, the tenants are read from the start so both sorted lists can be merged.
+  const from = invites.length > 0 ? 0 : skip;
+  const students = await Student.find(filter)
+    .collation({ locale: 'en' })
+    .sort(sort)
+    .skip(from)
+    .limit(skip + query.limit - from)
+    .lean();
+  const [ctx, inviteCtx] = await Promise.all([
+    buildListContext(m.organizationId, students),
+    buildListContext(m.organizationId, invites.map((i) => ({ hostelId: i.hostelId, currentBedId: i.bedId }))),
+  ]);
+  const comesFirst = (a: { name: string; createdAt: Date }, b: { name: string; createdAt: Date }) =>
+    query.sort === 'newest' ? a.createdAt > b.createdAt : a.name.localeCompare(b.name, 'en') < 0;
+  const rows: StudentListItemDTO[] = [];
+  let next = 0;
+  for (const s of students) {
+    for (let i = invites[next]; i && comesFirst(i, s); i = invites[++next]) rows.push(inviteToListItemDTO(i, inviteCtx));
+    rows.push(toStudentListItemDTO(s, ctx));
+  }
+  for (const i of invites.slice(next)) rows.push(inviteToListItemDTO(i, inviteCtx));
   return {
-    data: students.map((s) => toStudentListItemDTO(s, ctx)),
-    meta: { page: query.page, limit: query.limit, total },
+    data: rows.slice(skip - from, skip - from + query.limit),
+    meta: { page: query.page, limit: query.limit, total: studentTotal + invites.length },
   };
 }
 

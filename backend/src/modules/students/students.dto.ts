@@ -1,4 +1,5 @@
 import type { AllocationDTO, StayDTO, StudentDetailDTO, StudentListItemDTO } from '@atlease/shared';
+import type { AdmissionInviteDoc } from '../../models/invites';
 import type { Types } from 'mongoose';
 import { idOf } from '../../lib/ids';
 import type {
@@ -42,6 +43,11 @@ export function toAllocationDTO(a: AllocationLean): AllocationDTO {
   };
 }
 
+type InviteLean = Pick<
+  AdmissionInviteDoc,
+  '_id' | 'hostelId' | 'bedId' | 'name' | 'phone' | 'admissionDate' | 'expectedCheckoutDate'
+>;
+
 export function toStudentListItemDTO(s: StudentLean, ctx: ListContext): StudentListItemDTO {
   const hostelId = optionalId(s.hostelId);
   const stayId = optionalId(s.currentStayId);
@@ -61,6 +67,27 @@ export function toStudentListItemDTO(s: StudentLean, ctx: ListContext): StudentL
     admissionDate: stayId ? (ctx.stays.get(stayId)?.admissionDate ?? null) : null,
     expectedCheckoutDate: stayId ? (ctx.stays.get(stayId)?.expectedCheckoutDate ?? null) : null,
     photoPath: photo ? `/v1/students/${idOf(s._id)}/documents/${idOf(photo._id)}` : null,
+    pendingInviteId: null,
+  };
+}
+
+/** Someone who was sent an admission link and has not filled in the form: shown as reserved. */
+export function inviteToListItemDTO(i: InviteLean, ctx: ListContext): StudentListItemDTO {
+  return {
+    id: idOf(i._id),
+    name: i.name,
+    phone: i.phone,
+    memberCode: null,
+    gender: null,
+    status: 'reserved',
+    photoUrl: null,
+    hostel: ctx.hostels.get(idOf(i.hostelId)) ?? null,
+    bedLabel: ctx.bedLabels.get(idOf(i.bedId)) ?? null,
+    institutionName: null,
+    admissionDate: i.admissionDate,
+    expectedCheckoutDate: i.expectedCheckoutDate ?? null,
+    photoPath: null,
+    pendingInviteId: idOf(i._id),
   };
 }
 
@@ -74,6 +101,7 @@ export function toStudentDetailDTO(
   const current = currentStayId ? stays.find((st) => idOf(st._id) === currentStayId) : undefined;
   return {
     ...toStudentListItemDTO(s, ctx),
+    gender: s.gender,
     email: s.email ?? null,
     dob: s.dob ?? null,
     bloodGroup: s.bloodGroup ?? null,

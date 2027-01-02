@@ -484,7 +484,8 @@ export interface StudentListItemDTO {
   phone: string;
   /** Member ID like "ASYN00001", given once the tenant has paid. */
   memberCode: string | null;
-  gender: Gender;
+  /** Not known yet for someone who has not filled in their admission form. */
+  gender: Gender | null;
   status: StudentStatus;
   photoUrl: string | null;
   hostel: { id: string; name: string; code: string } | null;
@@ -494,6 +495,11 @@ export interface StudentListItemDTO {
   expectedCheckoutDate: string | null;
   /** API path of the tenant's photo (needs the access token), if one was added. */
   photoPath: string | null;
+  /**
+   * Set when this is not a tenant yet: a bed is kept for them and the admission link was sent, but
+   * the form is not filled in. `id` is then the link's id, so there is no tenant page to open.
+   */
+  pendingInviteId: string | null;
 }
 
 export interface StayDTO {
@@ -520,6 +526,7 @@ export interface AllocationDTO {
 }
 
 export interface StudentDetailDTO extends StudentListItemDTO {
+  gender: Gender;
   email: string | null;
   dob: string | null;
   bloodGroup: BloodGroup | null;

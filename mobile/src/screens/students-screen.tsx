@@ -2,8 +2,9 @@ import type { StudentListItemDTO, StudentStatus } from '@atlease/shared';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppHeader, HEADER_NAVY } from '@/components/app-header';
 import { BedPicker } from '@/components/bed-picker';
@@ -12,6 +13,7 @@ import { AppText, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { MaxContentWidth, Spacing, STUDENT_STATUS_TONE } from '@/constants/theme';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { toneColors, useTheme } from '@/hooks/use-theme';
+import { api, ApiError } from '@/lib/api';
 import { dayLabel } from '@/lib/finance';
 import { hostelPhotoSource } from '@/lib/photos';
 import { useFloors, useHostels, useStudents } from '@/lib/queries';
@@ -46,7 +48,7 @@ function TenantCard({ s, onPress }: { s: StudentListItemDTO; onPress: () => void
   const tone = toneColors(theme, STUDENT_STATUS_TONE[s.status]);
   const where = bedShort(s.bedLabel) ?? 'No bed';
   const dates = [
-    s.admissionDate ? `Joined ${dayLabel(s.admissionDate)}` : null,
+    s.admissionDate ? `${s.pendingInviteId ? 'Joining' : 'Joined'} ${dayLabel(s.admissionDate)}` : null,
     s.expectedCheckoutDate ? `Out ${dayLabel(s.expectedCheckoutDate)}` : null,
   ]
     .filter(Boolean)
@@ -75,6 +77,7 @@ function TenantCard({ s, onPress }: { s: StudentListItemDTO; onPress: () => void
         <Text style={styles.where} numberOfLines={1}>
           {where}
         </Text>
+        {s.pendingInviteId ? <Text style={styles.linkSent}>Link sent · form not filled yet</Text> : null}
         {dates ? (
           <Text style={[styles.dates, { color: theme.textSecondary }]} numberOfLines={1}>
             {dates}
@@ -141,6 +144,25 @@ export default function StudentsScreen() {
 
   const { data, isLoading, error, refetch, isRefetching } = useStudents(query, filter, sort, { hostelId, floorId });
   const total = data?.meta.total ?? 0;
+
+  const queryClient = useQueryClient();
+  const cancelLink = (s: StudentListItemDTO) =>
+    api
+      .delete(`/v1/hostels/${s.hostel?.id}/invites/${s.pendingInviteId}`)
+      .then(() => queryClient.invalidateQueries())
+      .catch((err: unknown) => Alert.alert('Could not cancel', err instanceof ApiError ? err.message : 'Please try again.'));
+  /** Someone with only an admission link has no tenant page yet. */
+  const open = (s: StudentListItemDTO) => {
+    if (!s.pendingInviteId) return router.push(`${base}/student/${s.id}`);
+    Alert.alert(
+      `${bedShort(s.bedLabel) ?? 'A bed'} is kept for ${s.name}`,
+      `The admission form link was sent to ${s.phone}. They become an active tenant as soon as they fill it in.`,
+      [
+        { text: 'Close', style: 'cancel' },
+        ...(canAdmit && s.hostel ? [{ text: 'Cancel link', style: 'destructive' as const, onPress: () => void cancelLink(s) }] : []),
+      ],
+    );
+  };
 
   return (
     <View style={[styles.flex, { backgroundColor: theme.background, paddingBottom: keyboard }]}>
@@ -250,7 +272,7 @@ export default function StudentsScreen() {
             />
           )
         }
-        renderItem={({ item }) => <TenantCard s={item} onPress={() => router.push(`${base}/student/${item.id}`)} />}
+        renderItem={({ item }) => <TenantCard s={item} onPress={() => open(item)} />}
       />
 
       {canAdmit ? (
@@ -332,6 +354,7 @@ const styles = StyleSheet.create({
   status: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
   statusText: { fontSize: 11, fontWeight: '700' },
   where: { fontSize: 14, fontWeight: '700', color: HEADER_NAVY },
+  linkSent: { fontSize: 12, fontWeight: '600', color: '#B45309' },
   dates: { fontSize: 12 },
   callBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   filters: { gap: Spacing.sm, paddingTop: Spacing.sm },

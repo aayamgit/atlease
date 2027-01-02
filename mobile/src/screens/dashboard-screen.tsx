@@ -5,7 +5,7 @@ import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useState } from 'react';
-import { Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text as NativeText, View, type TextProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SideMenu } from '@/components/side-menu';
 import { MaxContentWidth } from '@/constants/theme';
@@ -45,6 +45,9 @@ type IconName = SymbolViewProps['name'];
 const icon = (ios: string, android: string): IconName => ({ ios, android, web: android }) as IconName;
 
 type HostelAction = 'admit' | 'rooms';
+
+/** Follows the phone's font size only up to a point: beyond it the cards here get cut off. */
+const Text = (props: TextProps) => <NativeText maxFontSizeMultiplier={1.1} {...props} />;
 
 interface QuickAction {
   key: string;
@@ -240,7 +243,7 @@ export default function DashboardScreen() {
         </View>
 
         {/* ------------------------------- body ------------------------------- */}
-        <View style={styles.body}>
+        <View style={[styles.body, { paddingBottom: insets.bottom + 28 }]}>
           <View style={styles.inner}>
             <View style={[styles.statsCard, styles.shadow]}>
               {canSeeMoney ? (
@@ -290,7 +293,7 @@ export default function DashboardScreen() {
                     onPress={() => runAction(a)}
                     style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
                     <View style={[styles.actionCircle, { backgroundColor: a.tint }, disabled && !locked && styles.dim]}>
-                      <SymbolView name={a.icon} size={30} tintColor={C.icon} />
+                      <SymbolView name={a.icon} size={26} tintColor={C.icon} />
                     </View>
                     <Text style={[styles.actionLabel, disabled && !locked && styles.mutedText]} numberOfLines={2}>
                       {a.label}
@@ -306,7 +309,7 @@ export default function DashboardScreen() {
             {canSeeMoney ? (
               <View style={[styles.dueCard, styles.shadow]}>
                 <View style={styles.dueHead}>
-                  <SymbolView name={icon('calendar', 'calendar_month')} size={30} tintColor={C.icon} />
+                  <SymbolView name={icon('calendar', 'calendar_month')} size={24} tintColor={C.icon} />
                   <View style={styles.flex}>
                     <Text style={styles.dueTitle}>Rent due{dueCount > 0 ? ` · ${dueCount}` : ''}</Text>
                     {dueRows.length === 0 ? <Text style={styles.mutedText}>{locked ? 'No rent due yet.' : 'Nobody owes rent right now.'}</Text> : null}
@@ -380,7 +383,7 @@ function MoneyStat({ tint, iconName, color, label, value }: { tint: string; icon
   return (
     <View style={styles.moneyStat}>
       <View style={[styles.statIcon, { backgroundColor: tint }]}>
-        <SymbolView name={iconName} size={26} tintColor={color} />
+        <SymbolView name={iconName} size={20} tintColor={color} />
       </View>
       <View style={styles.flex}>
         <Text style={styles.statLabel} numberOfLines={1}>
@@ -418,11 +421,14 @@ function DueRow({ due, onRemind, base }: { due: DuesItemDTO; onRemind: () => voi
             {due.student.name}
           </Text>
           <Text style={styles.mutedSmall} numberOfLines={1}>
-            {where ? `${where} · ` : ''}Due {dayLabel(due.oldestDueDate).replace(/ \d{4}$/, '')}
+            <Text style={styles.dueAmount}>{formatINR(due.outstanding)}</Text>
+            {where ? ` · ${where}` : ''}
+          </Text>
+          <Text style={styles.mutedSmall} numberOfLines={1}>
+            Due {dayLabel(due.oldestDueDate).replace(/ \d{4}$/, '')}
           </Text>
         </View>
       </Pressable>
-      <Text style={styles.dueAmount}>{formatINR(due.outstanding)}</Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Call ${due.student.name}`}
@@ -462,8 +468,8 @@ const styles = StyleSheet.create({
   rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   pressed: { opacity: 0.75 },
   dim: { opacity: 0.45 },
-  mutedText: { color: C.muted, fontSize: 15 },
-  mutedSmall: { color: C.muted, fontSize: 13 },
+  mutedText: { color: C.muted, fontSize: 13 },
+  mutedSmall: { color: C.muted, fontSize: 12 },
   inner: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   shadow: {
     shadowColor: '#1F2266',
@@ -485,12 +491,12 @@ const styles = StyleSheet.create({
   ring: { position: 'absolute', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.07)' },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   logo: { width: 30, height: 34, marginLeft: 6 },
-  wordmark: { flex: 1, color: C.white, fontSize: 28, fontWeight: '600', letterSpacing: -0.3, marginLeft: -6 },
+  wordmark: { flex: 1, color: C.white, fontSize: 23, fontWeight: '600', letterSpacing: -0.3, marginLeft: -6 },
   avatar: { width: 50, height: 50, borderRadius: 25, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: C.navy, fontWeight: '700', fontSize: 17 },
 
-  title: { marginTop: 32, color: C.white, fontSize: 40, lineHeight: 46, fontWeight: '700', letterSpacing: -0.5 },
-  date: { marginTop: 2, color: 'rgba(255,255,255,0.92)', fontSize: 17 },
+  title: { marginTop: 20, color: C.white, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5 },
+  date: { marginTop: 2, color: 'rgba(255,255,255,0.92)', fontSize: 14 },
 
   banner: {
     marginTop: 24,
@@ -503,49 +509,49 @@ const styles = StyleSheet.create({
     paddingRight: 12,
     backgroundColor: 'rgba(255,255,255,0.14)',
   },
-  bannerText: { flex: 1, color: C.white, fontSize: 17, fontWeight: '500' },
+  bannerText: { flex: 1, color: C.white, fontSize: 15, fontWeight: '500' },
   bannerPick: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  addPill: { backgroundColor: C.gold, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 9 },
-  addPillText: { color: C.goldInk, fontWeight: '700', fontSize: 17 },
+  addPill: { backgroundColor: C.gold, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  addPillText: { color: C.goldInk, fontWeight: '700', fontSize: 14 },
 
-  body: { flexGrow: 1, marginTop: -40, paddingHorizontal: 16, paddingBottom: 32 },
+  body: { flexGrow: 1, marginTop: -40, paddingHorizontal: 16 },
   statsCard: { backgroundColor: C.card, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 18 },
   moneyRow: { flexDirection: 'row', alignItems: 'center' },
-  moneyStat: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  statIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
-  statLabel: { color: C.muted, fontSize: 14 },
-  moneyValue: { color: C.ink, fontSize: 28, fontWeight: '700', letterSpacing: -0.4 },
-  vLine: { width: 1, alignSelf: 'stretch', backgroundColor: C.line, marginHorizontal: 12 },
-  hLine: { height: 1, backgroundColor: C.line, marginVertical: 16 },
+  moneyStat: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  statLabel: { color: C.muted, fontSize: 12 },
+  moneyValue: { color: C.ink, fontSize: 20, fontWeight: '700', letterSpacing: -0.4 },
+  vLine: { width: 1, alignSelf: 'stretch', backgroundColor: C.line, marginHorizontal: 10 },
+  hLine: { height: 1, backgroundColor: C.line, marginVertical: 12 },
   bedRow: { flexDirection: 'row' },
   bedStat: { flex: 1, gap: 2 },
-  bedValue: { color: C.ink, fontSize: 30, fontWeight: '700' },
+  bedValue: { color: C.ink, fontSize: 22, fontWeight: '700' },
 
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 30, marginBottom: 18, paddingHorizontal: 4 },
-  sectionTitle: { color: C.ink, fontSize: 26, fontWeight: '700', letterSpacing: -0.3 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 14, paddingHorizontal: 4 },
+  sectionTitle: { color: C.ink, fontSize: 19, fontWeight: '700', letterSpacing: -0.3 },
   unlockText: { color: C.muted, fontSize: 14 },
 
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 22 },
-  action: { width: '25%', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
-  actionCircle: { width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { color: C.ink, fontSize: 14, textAlign: 'center', lineHeight: 18 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 },
+  action: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
+  actionCircle: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
+  actionLabel: { color: C.ink, fontSize: 12, textAlign: 'center', lineHeight: 16 },
   soon: { color: C.muted, fontSize: 11, fontWeight: '700', marginTop: -4 },
 
-  divider: { height: 1, backgroundColor: '#D9DEEC', marginTop: 26, marginBottom: 18 },
+  divider: { height: 1, backgroundColor: '#D9DEEC', marginTop: 20, marginBottom: 16 },
 
-  dueCard: { backgroundColor: C.card, borderRadius: 20, padding: 18, gap: 6 },
+  dueCard: { backgroundColor: C.card, borderRadius: 20, padding: 14, gap: 6 },
   dueHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  dueTitle: { color: C.ink, fontSize: 22, fontWeight: '700' },
-  link: { color: C.blue, fontSize: 15, fontWeight: '700' },
+  dueTitle: { color: C.ink, fontSize: 17, fontWeight: '700' },
+  link: { color: C.blue, fontSize: 13, fontWeight: '700' },
   dueRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 12, marginTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   dueWho: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dueAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: TINT.blue, alignItems: 'center', justifyContent: 'center' },
-  dueAvatarText: { color: C.navy, fontWeight: '700', fontSize: 15 },
-  dueName: { color: C.ink, fontSize: 15, fontWeight: '700' },
-  dueAmount: { color: C.red, fontSize: 15, fontWeight: '700' },
+  dueAvatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: TINT.blue, alignItems: 'center', justifyContent: 'center' },
+  dueAvatarText: { color: C.navy, fontWeight: '700', fontSize: 13 },
+  dueName: { color: C.ink, fontSize: 14, fontWeight: '700' },
+  dueAmount: { color: C.red, fontSize: 13, fontWeight: '700' },
   callBtn: { width: 38, height: 36, borderRadius: 10, backgroundColor: TINT.blue, alignItems: 'center', justifyContent: 'center' },
   remindBtn: { backgroundColor: C.navy, borderRadius: 10, paddingHorizontal: 12, height: 36, justifyContent: 'center' },
-  remindText: { color: C.white, fontWeight: '700', fontSize: 14 },
+  remindText: { color: C.white, fontWeight: '700', fontSize: 13 },
 
   soonBeds: {
     marginTop: 14,
@@ -557,11 +563,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
-  soonBedsText: { flex: 1, color: C.ink, fontSize: 15, fontWeight: '600' },
+  soonBedsText: { flex: 1, color: C.ink, fontSize: 14, fontWeight: '600' },
 
   backdrop: { flex: 1, backgroundColor: 'rgba(10,12,40,0.45)', justifyContent: 'flex-end' },
   modalSheet: { backgroundColor: C.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 8 },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 14 },
   pickRowActive: { backgroundColor: TINT.blue },
-  pickLabel: { flex: 1, color: C.ink, fontSize: 16, fontWeight: '600' },
+  pickLabel: { flex: 1, color: C.ink, fontSize: 15, fontWeight: '600' },
 });
