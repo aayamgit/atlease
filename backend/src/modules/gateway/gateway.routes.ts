@@ -46,6 +46,11 @@ gatewayRouter.post('/my/payments/orders/:orderId/verify', requireRole('student')
  */
 export const cashfreeWebhookRouter = Router();
 
+/** Opening the URL, or a dashboard checking that it is reachable. */
+cashfreeWebhookRouter.get('/:organizationId', (_req, res) => {
+  res.json({ ok: true });
+});
+
 cashfreeWebhookRouter.post(
   '/:organizationId',
   express.raw({ type: () => true, limit: '1mb' }),

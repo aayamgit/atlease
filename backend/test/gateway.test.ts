@@ -307,6 +307,11 @@ describe('Cashfree online payments', () => {
       .expect(200);
     const body = JSON.stringify({ data: { order: { order_id: 'ATL-unknown' } }, type: 'PAYMENT_SUCCESS_WEBHOOK' });
     await signedWebhook(owner.organizationId, body).expect(200);
+    // The dashboard's "Test" button: no order of ours, no signature we can check.
+    const url = `/v1/webhooks/cashfree/${owner.organizationId}`;
+    await api().post(url).set('Content-Type', 'application/json').send('{}').expect(200);
+    await api().post(url).expect(200);
+    await api().get(url).expect(200);
   });
   it('lets each hostel use its own Cashfree account, falling back to the business keys', async () => {
     const owner = await createOwner();

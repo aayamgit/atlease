@@ -418,6 +418,8 @@ export async function verifyStudentOrder(organizationId: string, studentId: stri
  * 401 for a bad signature (Cashfree will retry), 200 once handled or deliberately ignored.
  * The business and each hostel can use different Cashfree accounts, so the order named in the
  * body decides whose secret the signature is checked with.
+ * A body that names no order of ours (the dashboard's "Test" button) is answered 200 without a
+ * signature check: nothing is read or changed for it, and Cashfree wants a 200 to verify the URL.
  */
 export async function handleCashfreeWebhook(
   organizationId: string,
@@ -433,17 +435,16 @@ export async function handleCashfreeWebhook(
     // A payment link's own event names the link; its order has an id Cashfree made up.
     orderId = data?.link_id ?? data?.order?.order_id;
   } catch {
-    return 400;
+    return 200;
   }
   const order = typeof orderId === 'string' ? await GatewayOrder.findOne({ orderId, organizationId }) : null;
-  // Orders are always made with the keys still on file; an unknown order is checked with the business's.
-  const config = await keysFor(organizationId, order?.keysHostelId ?? null);
+  if (!order) return 200;
+  const config = await keysFor(organizationId, order.keysHostelId ?? null);
   if (!config) return 200;
   const creds = toCredentials(config);
   if (!headers.signature || !headers.timestamp || !verifyCashfreeSignature(creds.secretKey, headers.timestamp, rawBody, headers.signature)) {
     return 401;
   }
-  if (!order) return 200;
   await syncGatewayOrder(order, creds);
   return 200;
 }
