@@ -103,7 +103,14 @@ describe('admission link on WhatsApp', () => {
       await api()
         .post(`/v1/hostels/${hostel.id}/admissions`)
         .set(bearer(owner.token))
-        .send({ student: studentInput({ name: 'Gita Rani' }), bedId: (rooms as RoomDTO[])[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()), expectedCheckoutDate: '2099-12-31' })
+        .send({ student: studentInput({
+            name: 'Gita Rani',
+            guardians: [
+              { name: 'Suresh Rani', relation: 'father', phone: '9876511111' },
+              { name: 'Meena Rani', relation: 'mother', phone: '9876511111' },
+              { name: 'Anil Gupta', relation: 'local_guardian', phone: '9876533333', address: 'Vijay Nagar' },
+            ],
+          }), bedId: (rooms as RoomDTO[])[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()), expectedCheckoutDate: '2099-12-31' })
         .expect(201)
     ).body.data;
     const receipt = (await api().post(`/v1/students/${student.id}/payments`).set(bearer(owner.token)).send({ amount: 1_150_000, mode: 'upi' }).expect(201))
@@ -115,9 +122,9 @@ describe('admission link on WhatsApp', () => {
     const calls: Array<Record<string, any>> = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       calls.push(JSON.parse(String(init.body)));
-      return new Response(JSON.stringify({ messages: [{ id: 'wamid.auto-3' }] }), { status: 200 });
+      return new Response(JSON.stringify({ messages: [{ id: `wamid.receipt-${calls.length}` }] }), { status: 200 });
     });
-    expect((await notifyPaymentReceived(receipt.id)).whatsapp).toBe('sent');
+    expect(await notifyPaymentReceived(receipt.id)).toMatchObject({ whatsapp: 'sent', parents: 1 });
     const [body, button] = calls[0]!.template.components;
     expect(calls[0]!.template.name).toBe('paymnt_cofrm');
     expect(body.parameters.map((p: { text: string }) => p.text)).toEqual([
@@ -128,5 +135,11 @@ describe('admission link on WhatsApp', () => {
       receipt.receiptNumber,
     ]);
     expect(button.parameters[0].text).toBe(receipt.pdfUrl!.split('/r/')[1]);
+
+    // The parents get it too: a shared number once, and not the local guardian.
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.to).toBe('919876511111');
+    expect(calls[1]!.template.components[0].parameters[0].text).toBe('Suresh (parent of Gita)');
+    expect(calls[1]!.template.components[1]).toEqual(button);
   });
 });

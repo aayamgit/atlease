@@ -30,6 +30,8 @@ export const collectPaymentSchema = z.object({
   mode: z.enum(OFFLINE_PAYMENT_MODES),
   /** UTR, cheque number, POS slip... */
   reference: z.string().trim().max(60).optional(),
+  /** Who got the money when it did not come to the hostel's own account: a name, UPI number, or the name on a cheque. */
+  paidTo: z.string().trim().max(100).optional(),
   /** Day the money was received. Defaults to today; cannot be in the future. */
   paidOn: isoDateSchema.optional(),
   remarks: z.string().trim().max(300).optional(),

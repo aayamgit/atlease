@@ -130,7 +130,7 @@ export default function CollectionsPage() {
                   <td className="px-5 py-3">{r.studentName}</td>
                   <td className="px-5 py-3 font-semibold">{formatINR(r.amount)}</td>
                   <td className="px-5 py-3">{PAYMENT_MODE_LABELS[r.mode]}</td>
-                  <td className="px-5 py-3">{r.collectedBy?.name ?? (r.mode === 'cashfree' ? 'Online' : '—')}</td>
+                  <td className="px-5 py-3">{r.paidTo ?? r.collectedBy?.name ?? (r.mode === 'cashfree' ? 'Online' : '—')}</td>
                   <td className="px-5 py-3">{r.status === 'void' ? 'Cancelled' : 'Paid'}</td>
                 </tr>
               ))}

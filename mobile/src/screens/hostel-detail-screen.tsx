@@ -89,6 +89,7 @@ export default function HostelDetailScreen() {
   const base = useRoleBase();
   const canManageRooms = useCan('room.manage');
   const canAdmit = useCan('student.manage');
+  const canCancelLink = useCan('invite.cancel');
   const queryClient = useQueryClient();
   const hostel = useHostel(hostelId);
   const floors = useFloors(hostelId);
@@ -97,7 +98,7 @@ export default function HostelDetailScreen() {
   const invites = useQuery({
     queryKey: ['invites', hostelId],
     queryFn: () => api.get<InviteDTO[]>(`/v1/hostels/${hostelId}/invites`),
-    enabled: canAdmit,
+    enabled: canAdmit || canCancelLink,
   });
   const [pickRoom, setPickRoom] = useState(false);
   /** The bed whose options sheet is open. */
@@ -166,14 +167,14 @@ export default function HostelDetailScreen() {
   const onBedPress = (room: RoomDTO, bed: BedDTO) => {
     if (bed.student) return () => router.push(`${base}/student/${bed.student?.id}`);
     const invite = invites.data?.find((i) => i.bed.id === bed.id);
-    if (invite && canAdmit) {
+    if (invite && (canAdmit || canCancelLink)) {
       return () =>
         Alert.alert(
           `Bed ${bed.code} is kept for ${invite.name}`,
           `The admission form link was sent to ${invite.phone}. The bed is admitted as soon as they fill it in.`,
           [
             { text: 'Close', style: 'cancel' },
-            { text: 'Cancel link', style: 'destructive', onPress: () => void cancelLink(invite.id) },
+            ...(canCancelLink ? [{ text: 'Remove', style: 'destructive' as const, onPress: () => void cancelLink(invite.id) }] : []),
           ],
         );
     }

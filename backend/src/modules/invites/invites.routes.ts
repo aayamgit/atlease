@@ -55,7 +55,7 @@ hostelInvitesRouter.get('/', requirePermission('student.read'), async (_req, res
   res.json({ data: await listInvites(getHostel(res)) });
 });
 
-hostelInvitesRouter.delete('/:inviteId', requirePermission('student.manage'), async (req, res) => {
+hostelInvitesRouter.delete('/:inviteId', requirePermission('invite.cancel'), async (req, res) => {
   const inviteId = idParam(req.params.inviteId, 'Admission link');
   await cancelInvite(getHostel(res), inviteId);
   await audit(req, { action: 'invite.cancel', entityType: 'AdmissionInvite', entityId: inviteId });

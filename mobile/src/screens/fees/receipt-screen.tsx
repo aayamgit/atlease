@@ -75,7 +75,8 @@ export default function ReceiptScreen() {
         <ListRow title="Receipt number" right={<AppText>{receipt.receiptNumber}</AppText>} />
         <ListRow title="Date" right={<AppText>{dayLabel(receipt.paidAt)}</AppText>} />
         {receipt.reference ? <ListRow title="Reference" right={<AppText>{receipt.reference}</AppText>} /> : null}
-        {receipt.collectedBy?.name ? <ListRow title="Collected by" right={<AppText>{receipt.collectedBy.name}</AppText>} /> : null}
+        {receipt.paidTo ? <ListRow title="Paid to" subtitle={receipt.paidTo} /> : null}
+        {receipt.collectedBy?.name ? <ListRow title={receipt.paidTo ? 'Recorded by' : 'Collected by'} right={<AppText>{receipt.collectedBy.name}</AppText>} /> : null}
         {receipt.allocations.map((a) => (
           <ListRow key={a.invoiceId} title={`Paid ${a.invoiceNumber}`} right={<AppText>{formatINR(a.amount)}</AppText>} />
         ))}

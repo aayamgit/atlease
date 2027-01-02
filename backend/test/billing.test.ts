@@ -74,6 +74,23 @@ describe('collecting payments', () => {
     expect(acc).toMatchObject({ outstanding: 500_000, credit: 0 });
   });
 
+  it('records a payment made to another number or by cheque, with who got it and the day', async () => {
+    const owner = await createOwner();
+    const { hostel, rooms } = await setupHostel(owner.token);
+    const student = await admit(owner.token, hostel.id, rooms[0]!.beds[0]!.id, thisMonthStart);
+    const paidOn = addDaysISO(today, -1);
+    const pay = async (body: object) =>
+      (await api().post(`/v1/students/${student.id}/payments`).set(bearer(owner.token)).send(body).expect(201)).body.data as ReceiptDTO;
+
+    const upi = await pay({ amount: 100_000, mode: 'upi', paidTo: 'Ramesh 9876543210', reference: 'UTR1', paidOn, remarks: 'Sent by her father' });
+    expect(upi).toMatchObject({ mode: 'upi', paidTo: 'Ramesh 9876543210', reference: 'UTR1', remarks: 'Sent by her father' });
+    expect(upi.paidAt.slice(0, 10)).toBe(paidOn);
+    const cheque = await pay({ amount: 50_000, mode: 'cheque', paidTo: 'Hostel trust', reference: '004512' });
+    expect(cheque).toMatchObject({ mode: 'cheque', paidTo: 'Hostel trust' });
+    expect((await pay({ amount: 10_000, mode: 'upi' })).paidTo).toBeNull();
+    expect((await account(owner.token, student.id)).outstanding).toBe(1_150_000 - 160_000);
+  });
+
   it('refuses future payment dates and amounts of zero', async () => {
     const owner = await createOwner();
     const { hostel, rooms } = await setupHostel(owner.token);

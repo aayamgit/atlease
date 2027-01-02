@@ -234,7 +234,7 @@ export async function receiptPdf(token: string): Promise<{ pdf: Buffer; filename
   t('regular', 8, GREY).text('Transaction reference', L + 143, y);
   t('semibold', 10, INK).text(payment.reference ?? '-', L + 143, y + 11, { width: 130, lineBreak: false, ellipsis: true });
   t('regular', 8, GREY).text('Received by', L, y, { width: CW, align: 'right' });
-  t('semibold', 10, INK).text(collector?.name ?? '-', L + 160, y + 11, { width: CW - 160, align: 'right', lineBreak: false, ellipsis: true });
+  t('semibold', 10, INK).text(payment.paidTo ?? collector?.name ?? '-', L + 160, y + 11, { width: CW - 160, align: 'right', lineBreak: false, ellipsis: true });
 
   // Thanks and signatory, above the footer.
   const footerTop = H - 38;

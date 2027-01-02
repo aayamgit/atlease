@@ -289,6 +289,8 @@ export interface ReceiptDTO {
   amount: number;
   mode: PaymentMode;
   reference: string | null;
+  /** Who got the money (name, UPI number, name on the cheque), when written down. */
+  paidTo: string | null;
   paidAt: string;
   collectedBy: { id: string; name: string | null } | null;
   remarks: string | null;

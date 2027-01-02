@@ -9,6 +9,8 @@ export const PERMISSIONS = [
   'student.read',
   'student.manage',
   'student.checkout',
+  /** Take someone who never filled in their admission form off the reserved list. */
+  'invite.cancel',
   'staff.read',
   'staff.manage',
   'fee.read',
@@ -57,6 +59,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'student.read',
     'student.manage',
     'student.checkout',
+    'invite.cancel',
     'staff.read',
     'fee.read',
     'payment.read',
@@ -74,6 +77,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   warden: [
     'hostel.read',
     'student.read',
+    'invite.cancel',
     // Wardens take cash from tenants; cash they pass to someone else needs that person's OTP.
     'fee.read',
     'payment.collect',

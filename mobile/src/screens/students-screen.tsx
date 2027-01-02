@@ -43,7 +43,7 @@ export const STUDENT_STATUS_LABEL: Record<StudentStatus, string> = {
 };
 
 /** One tenant in a compact row: photo or initial, name and status, room and bed with dates, call. */
-function TenantCard({ s, onPress }: { s: StudentListItemDTO; onPress: () => void }) {
+function TenantCard({ s, onPress, onRemove }: { s: StudentListItemDTO; onPress: () => void; onRemove?: (() => void) | undefined }) {
   const theme = useTheme();
   const tone = toneColors(theme, STUDENT_STATUS_TONE[s.status]);
   const where = bedShort(s.bedLabel) ?? 'No bed';
@@ -84,6 +84,16 @@ function TenantCard({ s, onPress }: { s: StudentListItemDTO; onPress: () => void
           </Text>
         ) : null}
       </View>
+      {onRemove ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${s.name} from reserved`}
+          hitSlop={6}
+          onPress={onRemove}
+          style={({ pressed }) => [styles.removeBtn, pressed && styles.pressed]}>
+          <Text style={styles.removeText}>Remove</Text>
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Call ${s.name}`}
@@ -116,6 +126,7 @@ export default function StudentsScreen() {
   const keyboard = useKeyboardHeight();
   const base = useRoleBase();
   const canAdmit = useCan('student.manage');
+  const canCancelLink = useCan('invite.cancel');
   const canRing = useCan('call.send');
   const [ringing, setRinging] = useState<RingTarget | null>(null);
   /** A tenant is admitted to a vacant bed, so "Add" first asks for the room and bed in a pop-up. */
@@ -150,17 +161,22 @@ export default function StudentsScreen() {
     api
       .delete(`/v1/hostels/${s.hostel?.id}/invites/${s.pendingInviteId}`)
       .then(() => queryClient.invalidateQueries())
-      .catch((err: unknown) => Alert.alert('Could not cancel', err instanceof ApiError ? err.message : 'Please try again.'));
+      .catch((err: unknown) => Alert.alert('Could not remove', err instanceof ApiError ? err.message : 'Please try again.'));
+  const askRemove = (s: StudentListItemDTO) =>
+    Alert.alert(
+      `Remove ${s.name}?`,
+      `The admission form is not filled in yet. The link stops working and ${bedShort(s.bedLabel) ?? 'the bed'} becomes vacant.`,
+      [
+        { text: 'Keep', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => void cancelLink(s) },
+      ],
+    );
   /** Someone with only an admission link has no tenant page yet. */
   const open = (s: StudentListItemDTO) => {
     if (!s.pendingInviteId) return router.push(`${base}/student/${s.id}`);
     Alert.alert(
       `${bedShort(s.bedLabel) ?? 'A bed'} is kept for ${s.name}`,
       `The admission form link was sent to ${s.phone}. They become an active tenant as soon as they fill it in.`,
-      [
-        { text: 'Close', style: 'cancel' },
-        ...(canAdmit && s.hostel ? [{ text: 'Cancel link', style: 'destructive' as const, onPress: () => void cancelLink(s) }] : []),
-      ],
     );
   };
 
@@ -272,7 +288,7 @@ export default function StudentsScreen() {
             />
           )
         }
-        renderItem={({ item }) => <TenantCard s={item} onPress={() => open(item)} />}
+        renderItem={({ item }) => <TenantCard s={item} onPress={() => open(item)} onRemove={item.pendingInviteId && item.hostel && canCancelLink ? () => askRemove(item) : undefined} />}
       />
 
       {canAdmit ? (
@@ -356,6 +372,8 @@ const styles = StyleSheet.create({
   where: { fontSize: 14, fontWeight: '700', color: HEADER_NAVY },
   linkSent: { fontSize: 12, fontWeight: '600', color: '#B45309' },
   dates: { fontSize: 12 },
+  removeBtn: { borderRadius: 999, backgroundColor: '#FDE2E2', paddingHorizontal: 12, paddingVertical: 8 },
+  removeText: { fontSize: 12, fontWeight: '800', color: '#B91C1C' },
   callBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   filters: { gap: Spacing.sm, paddingTop: Spacing.sm },
   chipRow: { gap: Spacing.sm, paddingHorizontal: Spacing.md },

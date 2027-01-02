@@ -57,6 +57,7 @@ export async function collectPayment(
       amount: input.amount,
       mode: input.mode,
       reference: input.reference,
+      paidTo: input.paidTo || undefined,
       paidAt,
       collectedBy: options.collectedBy ?? actorUserId,
       remarks: input.remarks,

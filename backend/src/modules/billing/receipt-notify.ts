@@ -1,6 +1,6 @@
 /**
- * After a payment: the tenant gets "payment received" with the receipt PDF link, on WhatsApp,
- * by SMS (when its DLT template is set up) and app notification. Runs in the background; a
+ * After a payment: the tenant and their parents get "payment received" with the receipt PDF link on
+ * WhatsApp; the tenant also by SMS (when its DLT template is set up) and app notification. Runs in the background; a
  * failure is logged.
  */
 import { env } from '../../config/env';
@@ -18,31 +18,47 @@ import { receiptPdfUrl } from './queries';
 
 const rupees = (paise: number) => (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+/** Father and mother (or a guardian in their place), each number once and never the tenant's own. */
+function parentsOf(student: { phone: string; guardians?: { name: string; relation: string; phone: string }[] | null }) {
+  const all = student.guardians ?? [];
+  const parents = all.filter((g) => g.relation === 'father' || g.relation === 'mother');
+  const seen = new Set([student.phone]);
+  return (parents.length ? parents : all.filter((g) => g.relation === 'guardian')).filter((g) => {
+    if (!g.phone || seen.has(g.phone)) return false;
+    seen.add(g.phone);
+    return true;
+  });
+}
+
 /** Sends the payment received message for one payment. Resolves when done; never throws. */
 type Sent = 'sent' | 'failed' | 'skipped';
 
-export async function notifyPaymentReceived(paymentId: string): Promise<{ whatsapp: Sent; sms: Sent; push: number }> {
+export async function notifyPaymentReceived(paymentId: string): Promise<{ whatsapp: Sent; parents: number; sms: Sent; push: number }> {
   try {
     const payment = await Payment.findById(paymentId).lean();
-    if (!payment || payment.status !== 'success' || !payment.receiptToken) return { whatsapp: 'skipped', sms: 'skipped', push: 0 };
+    if (!payment || payment.status !== 'success' || !payment.receiptToken) return { whatsapp: 'skipped', parents: 0, sms: 'skipped', push: 0 };
     const [student, hostel, bills, login] = await Promise.all([
-      Student.findById(payment.studentId).select('name phone').lean(),
+      Student.findById(payment.studentId).select('name phone guardians').lean(),
       Hostel.findById(payment.hostelId).select('name').lean(),
       Invoice.find({ _id: { $in: payment.allocations.map((a) => a.invoiceId) }, kind: { $in: ['rent', 'charge'] } })
         .select('periodFrom issueDate')
         .lean(),
       Membership.findOne({ studentId: payment.studentId, role: 'student', status: 'active' }).select('userId').lean(),
     ]);
-    if (!student) return { whatsapp: 'skipped', sms: 'skipped', push: 0 };
+    if (!student) return { whatsapp: 'skipped', parents: 0, sms: 'skipped', push: 0 };
 
     const link = receiptPdfUrl(payment.receiptToken);
     const months = bills.map((b) => (b.periodFrom ?? b.issueDate).slice(0, 7));
     // Only a deposit, or money paid ahead: say so instead of a month.
     const month = months.length ? monthsLabel(months) : payment.unallocated > 0 ? 'advance' : 'deposit';
-    const name = student.name.trim().split(/\s+/)[0] ?? student.name;
+    const name = firstName(student.name);
     const hostelName = hostel?.name ?? 'your hostel';
 
     let whatsapp: Sent = 'skipped';
+    /** How many parents WhatsApp accepted the message for. */
+    let parents = 0;
     if (whatsappReady()) {
       try {
         await sendWhatsAppTemplate(student.phone, {
@@ -54,6 +70,19 @@ export async function notifyPaymentReceived(paymentId: string): Promise<{ whatsa
       } catch (err) {
         logger.warn({ err, paymentId }, 'Receipt WhatsApp failed');
         whatsapp = 'failed';
+      }
+      for (const parent of parentsOf(student)) {
+        try {
+          await sendWhatsAppTemplate(parent.phone, {
+            name: env.WHATSAPP_RECEIPT_TEMPLATE,
+            // Says whose fees these are: a parent may have two children in the hostel.
+            body: [`${firstName(parent.name)} (${parent.relation === 'guardian' ? 'guardian' : 'parent'} of ${name})`, hostelName, rupees(payment.amount), month, payment.receiptNumber],
+            button: payment.receiptToken,
+          });
+          parents += 1;
+        } catch (err) {
+          logger.warn({ err, paymentId }, 'Receipt WhatsApp to a parent failed');
+        }
       }
     }
 
@@ -91,10 +120,10 @@ export async function notifyPaymentReceived(paymentId: string): Promise<{ whatsa
         organizationId: payment.organizationId,
       });
     }
-    return { whatsapp, sms, push };
+    return { whatsapp, parents, sms, push };
   } catch (err) {
     logger.error({ err, paymentId }, 'Payment received message failed');
-    return { whatsapp: 'failed', sms: 'failed', push: 0 };
+    return { whatsapp: 'failed', parents: 0, sms: 'failed', push: 0 };
   }
 }
 

@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storage } from '../src/lib/storage';
 import { AdmissionInvite } from '../src/models/invites';
-import { api, bearer, createOwner, nextPhone, setupHostel, TEST_OTP } from './helpers';
+import { api, bearer, createOwner, login, nextPhone, setupHostel, TEST_OTP } from './helpers';
 
 const bucket = new Map<string, Buffer>();
 beforeAll(() => {
@@ -138,6 +138,23 @@ describe('admission links', () => {
     const zoya = pages[2].data[0].pendingInviteId;
     await api().delete(`/v1/hostels/${hostel.id}/invites/${zoya}`).set(bearer(owner.token)).expect(204);
     expect((await list('status=reserved')).data.map((s: { name: string }) => s.name)).toEqual(['Aman Jain']);
+  });
+
+  it('lets a warden remove someone who never filled in the form, but not send links', async () => {
+    const { owner, hostel, bed, invite, token } = await setup();
+    const staff = async (role: string) => {
+      const phone = nextPhone();
+      await api().post('/v1/staff').set(bearer(owner.token)).send({ name: 'Staff One', phone, role, hostelAccess: 'all' }).expect(201);
+      return (await login(phone)).accessToken;
+    };
+    const url = `/v1/hostels/${hostel.id}/invites`;
+    await api().delete(`${url}/${invite.id}`).set(bearer(await staff('security'))).expect(403);
+    const warden = await staff('warden');
+    await api().post(url).set(bearer(warden)).send({}).expect(403);
+    await api().delete(`${url}/${invite.id}`).set(bearer(warden)).expect(204);
+    await api().post(`/v1/public/invites/${token}/otp`).expect(410);
+    const rooms = (await api().get(`/v1/hostels/${hostel.id}/rooms`).set(bearer(warden)).expect(200)).body.data as RoomDTO[];
+    expect(rooms.flatMap((r) => r.beds).find((b) => b.id === bed.id)?.status).toBe('available');
   });
 
   it('refuses a wrong OTP without admitting anyone', async () => {

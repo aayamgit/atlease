@@ -105,6 +105,8 @@ const paymentSchema = new Schema(
     amount: { type: Number, required: true, min: 1 },
     mode: { type: String, enum: PAYMENT_MODES, required: true },
     reference: { type: String },
+    /** Who got the money, as written by staff: a name, UPI number, or the name on a cheque. */
+    paidTo: { type: String },
     paidAt: { type: Date, required: true },
     /** Staff member who took the money; empty for online payments. */
     collectedBy: { type: ObjectId, ref: 'User' },

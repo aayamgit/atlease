@@ -1,8 +1,11 @@
 import {
+  addDaysISO,
+  collectPaymentSchema,
   formatINR,
   paiseToRupees,
   ROLE_LABELS,
   rupeesToPaise,
+  todayISO,
   type CashCollectorDTO,
   type CashRequestDTO,
   type GatewayOrderDTO,
@@ -16,29 +19,41 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { StepHeader } from '@/components/form';
-import { AppText, Button, ErrorState, InlineError, LoadingState, Screen, TextField } from '@/components/ui';
+import { AppText, Button, ErrorState, InlineError, LoadingState, OptionGroup, Screen, TextField } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, fieldErrors } from '@/lib/api';
 import { openCashfreeCheckout } from '@/lib/cashfree-checkout';
 import { invoiceTitle, useStudentAccount } from '@/lib/finance';
 import { useStudent } from '@/lib/queries';
-import { useRoleBase } from '@/lib/roles';
+import { useCan, useRoleBase } from '@/lib/roles';
 
-type Method = 'online' | 'cash';
+type Method = 'online' | 'cash' | 'other';
+
+/** Money that did not come through the app or in hand. Each kind asks for its own details. */
+const OTHER_KINDS = [
+  { value: 'upi', label: 'UPI to another number', paidTo: 'Paid to (name and UPI number)', example: 'e.g. Ramesh, 98765 43210', reference: 'UTR / transaction ID (optional)' },
+  { value: 'cheque', label: 'Cheque', paidTo: 'Cheque in whose name?', example: 'e.g. Hostel or owner name', reference: 'Cheque number' },
+  { value: 'bank_transfer', label: 'Bank transfer', paidTo: 'Paid to (name and bank account)', example: 'e.g. Ramesh, SBI account', reference: 'UTR / reference (optional)' },
+  { value: 'pos', label: 'Card machine', paidTo: 'Whose card machine?', example: 'e.g. Hostel office', reference: 'Slip number (optional)' },
+  { value: 'other', label: 'Something else', paidTo: 'Paid to', example: 'Name of the person', reference: 'Reference (optional)' },
+] as const;
+type OtherKind = (typeof OTHER_KINDS)[number]['value'];
 
 const sym = (ios: string, android: string) => ({ ios, android, web: android }) as SymbolViewProps['name'];
 
 /**
  * Taking a tenant's payment, also the last page of adding a tenant. Online opens Cashfree on this
  * phone. Cash asks who has the money (e.g. the warden gave it to the owner); it is recorded only
- * after that person gives the OTP sent to their phone, every time.
+ * after that person gives the OTP sent to their phone, every time. Other is for money paid
+ * elsewhere (UPI to another number, cheque...), written down with who got it and the day.
  */
 export default function TakePaymentScreen() {
   const { studentId = '', from } = useLocalSearchParams<{ studentId: string; from?: string }>();
   const fromAdmission = from === 'admission';
   const theme = useTheme();
   const base = useRoleBase();
+  const canSeeReceipt = useCan('payment.read');
   const queryClient = useQueryClient();
   const student = useStudent(studentId);
   const account = useStudentAccount(studentId);
@@ -54,6 +69,13 @@ export default function TakePaymentScreen() {
   const [collectorId, setCollectorId] = useState<string | null>(null);
   const [request, setRequest] = useState<CashRequestDTO | null>(null);
   const [otp, setOtp] = useState('');
+  const [otherKind, setOtherKind] = useState<OtherKind>('upi');
+  const [paidTo, setPaidTo] = useState('');
+  const [reference, setReference] = useState('');
+  const [day, setDay] = useState<'today' | 'yesterday' | 'older'>('today');
+  const [olderDate, setOlderDate] = useState('');
+  const [details, setDetails] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,7 +101,11 @@ export default function TakePaymentScreen() {
       [`${formatINR(receipt.amount)} received. Receipt ${receipt.receiptNumber}.`, fresh?.memberCode ? `Member ID: ${fresh.memberCode}` : null]
         .filter(Boolean)
         .join('\n'),
-      [{ text: 'See receipt', onPress: () => router.replace(`${base}/receipt/${receipt.id}`) }, { text: 'Done', onPress: leave }],
+      [
+        // Wardens take payments but cannot open receipts.
+        ...(canSeeReceipt ? [{ text: 'See receipt', onPress: () => router.replace(`${base}/receipt/${receipt.id}`) }] : []),
+        { text: 'Done', onPress: leave },
+      ],
     );
   };
 
@@ -136,6 +162,39 @@ export default function TakePaymentScreen() {
     }
   };
 
+  const kind = OTHER_KINDS.find((k) => k.value === otherKind) ?? OTHER_KINDS[0];
+  const saveOther = async () => {
+    const paidOn = day === 'today' ? todayISO() : day === 'yesterday' ? addDaysISO(todayISO(), -1) : olderDate.trim();
+    const parsed = collectPaymentSchema.safeParse({
+      amount,
+      mode: otherKind,
+      paidTo: paidTo.trim(),
+      reference: reference.trim() || undefined,
+      paidOn,
+      remarks: details.trim() || undefined,
+    });
+    const problems: Record<string, string> = parsed.success
+      ? {}
+      : Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message]));
+    if (amount <= 0) problems.amount = 'Enter the amount received';
+    if (!paidTo.trim()) problems.paidTo = 'Write who got the money';
+    if (otherKind === 'cheque' && !reference.trim()) problems.reference = 'Write the cheque number';
+    if (problems.paidOn) problems.paidOn = 'Write the date like 2027-01-31';
+    else if (paidOn > todayISO()) problems.paidOn = 'The date cannot be in the future';
+    setErrors(problems);
+    setError(null);
+    if (!parsed.success || Object.keys(problems).length > 0) return;
+    setBusy(true);
+    try {
+      await done(await api.post<ReceiptDTO>(`/v1/students/${studentId}/payments`, parsed.data));
+    } catch (err) {
+      setErrors(fieldErrors(err));
+      setError(err instanceof ApiError ? err.message : 'Could not save the payment. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // Changing the amount or the person needs a new OTP.
   const resetOtp = () => {
     setRequest(null);
@@ -152,7 +211,9 @@ export default function TakePaymentScreen() {
           : collector
             ? `Send OTP to ${collector.isYou ? 'my phone' : collector.name.split(' ')[0]}`
             : 'Choose who has the cash'
-        : 'Choose online or cash';
+        : method === 'other'
+          ? 'Save and make receipt'
+          : 'Choose online, cash or other';
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -164,7 +225,7 @@ export default function TakePaymentScreen() {
               title={footerTitle}
               disabled={!method || (method === 'online' && (!acc.onlinePayments || acc.outstanding <= 0)) || (waitingOtp && otp.trim().length !== OTP_LENGTH)}
               loading={busy}
-              onPress={() => void (method === 'online' ? payOnline() : cashNext())}
+              onPress={() => void (method === 'online' ? payOnline() : method === 'other' ? saveOther() : cashNext())}
             />
             <Pressable accessibilityRole="button" onPress={leave} hitSlop={8} style={styles.later}>
               <AppText variant="label" color="textSecondary">
@@ -175,7 +236,7 @@ export default function TakePaymentScreen() {
         }>
         <Stack.Screen options={{ title: 'Payment' }} />
         {fromAdmission ? (
-          <StepHeader step={6} total={7} title="Payment" hint={`${tenant.name} is added. Take the first payment now, online or in cash.`} />
+          <StepHeader step={6} total={7} title="Payment" hint={`${tenant.name} is added. Take the first payment now: online, cash or other.`} />
         ) : null}
 
         <View style={[styles.card, { backgroundColor: theme.surface }]}>
@@ -195,6 +256,7 @@ export default function TakePaymentScreen() {
             [
               { value: 'online', title: 'Online', hint: 'Any UPI app', icon: sym('creditcard.fill', 'credit_card') },
               { value: 'cash', title: 'Cash', hint: 'Paid in hand', icon: sym('banknote.fill', 'payments') },
+              { value: 'other', title: 'Other', hint: 'UPI, cheque', icon: sym('ellipsis.circle.fill', 'more_horiz') },
             ] as const
           ).map((m) => {
             const active = method === m.value;
@@ -229,7 +291,7 @@ export default function TakePaymentScreen() {
 
         {!acc.onlinePayments ? (
           <AppText variant="caption" color="textSecondary">
-            Online payment is not turned on for this hostel yet, so take cash for now. atLease support turns it on once your
+            Online payment is not turned on for this hostel yet, so use Cash or Other for now. atLease support turns it on once your
             Cashfree account is ready.
           </AppText>
         ) : null}
@@ -312,13 +374,56 @@ export default function TakePaymentScreen() {
           </View>
         ) : null}
 
-        <InlineError message={error} />
+        {method === 'other' ? (
+          <View style={[styles.card, { backgroundColor: theme.surface }]}>
+            <OptionGroup
+              label="How was it paid?"
+              options={OTHER_KINDS}
+              value={otherKind}
+              onChange={(v) => {
+                setOtherKind(v);
+                setErrors({});
+              }}
+            />
+            <TextField
+              label="Amount received (₹)"
+              value={amountShown}
+              onChangeText={(v) => {
+                setAmountText(v.replace(/[^\d.]/g, ''));
+                resetOtp();
+              }}
+              keyboardType="decimal-pad"
+              error={errors.amount}
+            />
+            <TextField label={kind.paidTo} value={paidTo} onChangeText={setPaidTo} placeholder={kind.example} maxLength={100} error={errors.paidTo} />
+            <OptionGroup
+              label="Payment date"
+              options={[
+                { value: 'today', label: 'Today' },
+                { value: 'yesterday', label: 'Yesterday' },
+                { value: 'older', label: 'Another date' },
+              ]}
+              value={day}
+              onChange={setDay}
+              error={day === 'older' ? null : errors.paidOn}
+            />
+            {day === 'older' ? (
+              <TextField label="Date" value={olderDate} onChangeText={setOlderDate} placeholder="YYYY-MM-DD" maxLength={10} error={errors.paidOn} />
+            ) : null}
+            <TextField label={kind.reference} value={reference} onChangeText={setReference} autoCapitalize="characters" maxLength={60} error={errors.reference} />
+            <TextField
+              label="Other details (optional)"
+              value={details}
+              onChangeText={setDetails}
+              placeholder="e.g. Sent by her father, bank name"
+              maxLength={300}
+              multiline
+              error={errors.remarks}
+            />
+          </View>
+        ) : null}
 
-        <Pressable hitSlop={8} onPress={() => router.push(`${base}/collect/${studentId}`)} style={styles.later}>
-          <AppText variant="label" color="primary">
-            Paid by UPI to the hostel, bank transfer or cheque? Record it here
-          </AppText>
-        </Pressable>
+        <InlineError message={error} />
       </Screen>
     </KeyboardAvoidingView>
   );
@@ -329,7 +434,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 18, padding: Spacing.lg, gap: Spacing.sm },
   total: { fontSize: 32, lineHeight: 40, fontWeight: '800' },
   line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm },
-  methods: { flexDirection: 'row', gap: Spacing.md },
+  methods: { flexDirection: 'row', gap: Spacing.sm },
   method: { flex: 1, alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: Radius.lg, paddingVertical: Spacing.lg },
   methodOff: { opacity: 0.45 },
   methodIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },

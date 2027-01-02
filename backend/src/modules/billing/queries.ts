@@ -84,6 +84,7 @@ async function toReceiptDTOs(payments: PaymentRecord[]): Promise<ReceiptDTO[]> {
     amount: p.amount,
     mode: p.mode,
     reference: p.reference ?? null,
+    paidTo: p.paidTo ?? null,
     paidAt: p.paidAt.toISOString(),
     collectedBy: p.collectedBy ? { id: idOf(p.collectedBy), name: collectors.get(idOf(p.collectedBy)) ?? null } : null,
     remarks: p.remarks ?? null,
