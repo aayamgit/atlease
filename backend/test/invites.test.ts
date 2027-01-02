@@ -1,4 +1,4 @@
-import type { CashRequestDTO, CreatedInviteDTO, InvitePaymentDTO, PublicInviteDTO, RoomDTO, StudentDetailDTO } from '@atlease/shared';
+import type { CashRequestDTO, CreatedInviteDTO, InviteLinkDTO, InvitePaymentDTO, PublicInviteDTO, RoomDTO, StudentDetailDTO } from '@atlease/shared';
 import { Readable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storage } from '../src/lib/storage';
@@ -148,13 +148,52 @@ describe('admission links', () => {
       return (await login(phone)).accessToken;
     };
     const url = `/v1/hostels/${hostel.id}/invites`;
-    await api().delete(`${url}/${invite.id}`).set(bearer(await staff('security'))).expect(403);
+    const guard = await staff('security');
+    await api().delete(`${url}/${invite.id}`).set(bearer(guard)).expect(403);
+    await api().post(`${url}/${invite.id}/resend`).set(bearer(guard)).expect(403);
     const warden = await staff('warden');
     await api().post(url).set(bearer(warden)).send({}).expect(403);
     await api().delete(`${url}/${invite.id}`).set(bearer(warden)).expect(204);
     await api().post(`/v1/public/invites/${token}/otp`).expect(410);
     const rooms = (await api().get(`/v1/hostels/${hostel.id}/rooms`).set(bearer(warden)).expect(200)).body.data as RoomDTO[];
     expect(rooms.flatMap((r) => r.beds).find((b) => b.id === bed.id)?.status).toBe('available');
+  });
+
+  it('corrects a wrong number and sends the link again, and the old links stop working', async () => {
+    const { owner, hostel, bed, phone, invite, token } = await setup();
+    const url = `/v1/hostels/${hostel.id}/invites/${invite.id}`;
+    const open = (t: string) => api().get(`/v1/public/invites/${t}`);
+    const base = { name: 'Riya S Sharma', phone, admissionDate: '2026-12-10', expectedCheckoutDate: '2099-12-31' };
+    await api().post(`/v1/public/invites/${token}/documents?kind=student_photo`).set('Content-Type', 'image/jpeg').send(jpeg).expect(201);
+
+    // Same number: only the details change, the link stays.
+    const renamed = (await api().patch(url).set(bearer(owner.token)).send(base).expect(200)).body.data as InviteLinkDTO;
+    expect(renamed).toMatchObject({ invite: { name: 'Riya S Sharma', phone }, fresh: null });
+    await open(token).expect(200);
+
+    // Send again: a new link, the papers stay. WhatsApp is not set up in tests, and that is said.
+    const again = (await api().post(`${url}/resend`).set(bearer(owner.token)).expect(200)).body.data as InviteLinkDTO;
+    expect(again.fresh).toMatchObject({ sentOnWhatsApp: false });
+    await open(token).expect(404);
+    const second = tokenOf(again.fresh!.link);
+    expect((await open(second).expect(200)).body.data.documents).toEqual(['student_photo']);
+
+    // New number: a new link, without what the wrong person uploaded.
+    const right = nextPhone();
+    await api().patch(url).set(bearer(owner.token)).send({ ...base, phone: '12' }).expect(400);
+    const moved = (await api().patch(url).set(bearer(owner.token)).send({ ...base, phone: right }).expect(200)).body.data as InviteLinkDTO;
+    expect(moved.invite).toMatchObject({ phone: right, bed: { id: bed.id } });
+    await open(second).expect(404);
+    const third = tokenOf(moved.fresh!.link);
+    expect((await open(third).expect(200)).body.data.documents).toEqual([]);
+
+    // Once the form is in, nothing more can be changed or sent; the tenant has the new number.
+    await api().post(`/v1/public/invites/${third}/otp`).expect(200);
+    await api().post(`/v1/public/invites/${third}/submit`).send({ code: TEST_OTP, student: studentForm }).expect(201);
+    await api().post(`${url}/resend`).set(bearer(owner.token)).expect(409);
+    await api().patch(url).set(bearer(owner.token)).send(base).expect(409);
+    const list = (await api().get('/v1/students?status=active').set(bearer(owner.token)).expect(200)).body.data as Array<{ phone: string }>;
+    expect(list.map((s) => s.phone)).toEqual([right]);
   });
 
   it('refuses a wrong OTP without admitting anyone', async () => {

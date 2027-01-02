@@ -89,7 +89,7 @@ export default function HostelDetailScreen() {
   const base = useRoleBase();
   const canManageRooms = useCan('room.manage');
   const canAdmit = useCan('student.manage');
-  const canCancelLink = useCan('invite.cancel');
+  const canCancelLink = useCan('invite.manage');
   const queryClient = useQueryClient();
   const hostel = useHostel(hostelId);
   const floors = useFloors(hostelId);

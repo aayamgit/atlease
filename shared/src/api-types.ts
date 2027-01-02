@@ -652,6 +652,13 @@ export interface InviteDTO {
   studentId: string | null;
 }
 
+/** After correcting an open link or sending it again. */
+export interface InviteLinkDTO {
+  invite: InviteDTO;
+  /** The new link with a ready message; null when the old link still works. */
+  fresh: { link: string; message: string; sentOnWhatsApp: boolean } | null;
+}
+
 /** Returned once, when the link is made. The owner shares it (SMS, WhatsApp, ...) from their phone. */
 export interface CreatedInviteDTO extends InviteDTO {
   link: string;

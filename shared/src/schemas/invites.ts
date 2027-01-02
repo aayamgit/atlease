@@ -30,6 +30,15 @@ export const createInviteSchema = z
   });
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 
+/** Corrects an open link. A new number gets a new link. */
+export const updateInviteSchema = z
+  .object({ name: nameSchema, phone: phoneSchema, admissionDate: isoDateSchema, expectedCheckoutDate: isoDateSchema })
+  .refine((v) => v.expectedCheckoutDate > v.admissionDate, {
+    message: 'Check-out date must be after the joining date',
+    path: ['expectedCheckoutDate'],
+  });
+export type UpdateInviteInput = z.infer<typeof updateInviteSchema>;
+
 export const documentKindQuerySchema = z.object({
   kind: z.enum(STUDENT_DOCUMENT_KINDS, { message: 'Say which paper this is' }),
 });

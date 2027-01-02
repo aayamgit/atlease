@@ -1,13 +1,14 @@
-import type { StudentListItemDTO, StudentStatus } from '@atlease/shared';
+import type { InviteLinkDTO, StudentListItemDTO, StudentStatus } from '@atlease/shared';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppHeader, HEADER_NAVY } from '@/components/app-header';
 import { BedPicker } from '@/components/bed-picker';
+import { EditReservedSheet } from '@/components/edit-reserved-sheet';
 import { RingSheet, type RingTarget } from '@/components/ring-sheet';
 import { AppText, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { MaxContentWidth, Spacing, STUDENT_STATUS_TONE } from '@/constants/theme';
@@ -42,8 +43,14 @@ export const STUDENT_STATUS_LABEL: Record<StudentStatus, string> = {
   blacklisted: 'Blacklisted',
 };
 
+interface LinkAction {
+  label: string;
+  danger?: boolean;
+  onPress: () => void;
+}
+
 /** One tenant in a compact row: photo or initial, name and status, room and bed with dates, call. */
-function TenantCard({ s, onPress, onRemove }: { s: StudentListItemDTO; onPress: () => void; onRemove?: (() => void) | undefined }) {
+function TenantCard({ s, onPress, actions = [] }: { s: StudentListItemDTO; onPress: () => void; actions?: readonly LinkAction[] }) {
   const theme = useTheme();
   const tone = toneColors(theme, STUDENT_STATUS_TONE[s.status]);
   const where = bedShort(s.bedLabel) ?? 'No bed';
@@ -83,17 +90,22 @@ function TenantCard({ s, onPress, onRemove }: { s: StudentListItemDTO; onPress: 
             {dates}
           </Text>
         ) : null}
+        {actions.length > 0 ? (
+          <View style={styles.actions}>
+            {actions.map((a) => (
+              <Pressable
+                key={a.label}
+                accessibilityRole="button"
+                accessibilityLabel={`${a.label}: ${s.name}`}
+                hitSlop={4}
+                onPress={a.onPress}
+                style={({ pressed }) => [styles.actionBtn, { backgroundColor: a.danger ? '#FDE2E2' : theme.primarySoft }, pressed && styles.pressed]}>
+                <Text style={[styles.actionText, { color: a.danger ? '#B91C1C' : HEADER_NAVY }]}>{a.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </View>
-      {onRemove ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Remove ${s.name} from reserved`}
-          hitSlop={6}
-          onPress={onRemove}
-          style={({ pressed }) => [styles.removeBtn, pressed && styles.pressed]}>
-          <Text style={styles.removeText}>Remove</Text>
-        </Pressable>
-      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Call ${s.name}`}
@@ -126,7 +138,7 @@ export default function StudentsScreen() {
   const keyboard = useKeyboardHeight();
   const base = useRoleBase();
   const canAdmit = useCan('student.manage');
-  const canCancelLink = useCan('invite.cancel');
+  const canManageLink = useCan('invite.manage');
   const canRing = useCan('call.send');
   const [ringing, setRinging] = useState<RingTarget | null>(null);
   /** A tenant is admitted to a vacant bed, so "Add" first asks for the room and bed in a pop-up. */
@@ -161,14 +173,45 @@ export default function StudentsScreen() {
     api
       .delete(`/v1/hostels/${s.hostel?.id}/invites/${s.pendingInviteId}`)
       .then(() => queryClient.invalidateQueries())
-      .catch((err: unknown) => Alert.alert('Could not remove', err instanceof ApiError ? err.message : 'Please try again.'));
+      .catch((err: unknown) => Alert.alert('Could not delete', err instanceof ApiError ? err.message : 'Please try again.'));
+  const [editing, setEditing] = useState<StudentListItemDTO | null>(null);
+  const [resending, setResending] = useState(false);
+  /** Says where the new link went, or offers to share it when WhatsApp did not take it. */
+  const linkResult = ({ invite, fresh }: InviteLinkDTO) => {
+    void queryClient.invalidateQueries();
+    if (!fresh) return;
+    if (fresh.sentOnWhatsApp) {
+      Alert.alert('Link sent', `A new form link was sent to ${invite.name} on WhatsApp (${invite.phone}). The old link no longer works.`);
+      return;
+    }
+    Alert.alert('WhatsApp did not send it', `The new link for ${invite.name} is ready. Share it another way.`, [
+      { text: 'Close', style: 'cancel' },
+      { text: 'Share link', onPress: () => void Share.share({ message: fresh.message }) },
+    ]);
+  };
+  const resend = async (s: StudentListItemDTO) => {
+    if (resending) return;
+    setResending(true);
+    try {
+      linkResult(await api.post<InviteLinkDTO>(`/v1/hostels/${s.hostel?.id}/invites/${s.pendingInviteId}/resend`, {}));
+    } catch (err) {
+      Alert.alert('Could not send', err instanceof ApiError ? err.message : 'Please try again.');
+    } finally {
+      setResending(false);
+    }
+  };
+  const askResend = (s: StudentListItemDTO) =>
+    Alert.alert('Send the link again?', `${s.name} gets a new form link on ${s.phone}. The old link stops working.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Send', onPress: () => void resend(s) },
+    ]);
   const askRemove = (s: StudentListItemDTO) =>
     Alert.alert(
-      `Remove ${s.name}?`,
+      `Delete ${s.name}?`,
       `The admission form is not filled in yet. The link stops working and ${bedShort(s.bedLabel) ?? 'the bed'} becomes vacant.`,
       [
         { text: 'Keep', style: 'cancel' },
-        { text: 'Remove', style: 'destructive', onPress: () => void cancelLink(s) },
+        { text: 'Delete', style: 'destructive', onPress: () => void cancelLink(s) },
       ],
     );
   /** Someone with only an admission link has no tenant page yet. */
@@ -288,7 +331,21 @@ export default function StudentsScreen() {
             />
           )
         }
-        renderItem={({ item }) => <TenantCard s={item} onPress={() => open(item)} onRemove={item.pendingInviteId && item.hostel && canCancelLink ? () => askRemove(item) : undefined} />}
+        renderItem={({ item }) => (
+          <TenantCard
+            s={item}
+            onPress={() => open(item)}
+            {...(item.pendingInviteId && item.hostel && canManageLink
+              ? {
+                  actions: [
+                    { label: 'Edit', onPress: () => setEditing(item) },
+                    { label: 'Resend link', onPress: () => askResend(item) },
+                    { label: 'Delete', danger: true, onPress: () => askRemove(item) },
+                  ],
+                }
+              : {})}
+          />
+        )}
       />
 
       {canAdmit ? (
@@ -302,6 +359,17 @@ export default function StudentsScreen() {
         </View>
       ) : null}
       {canAdmit ? <BedPicker visible={picking} onClose={() => setPicking(false)} /> : null}
+      {editing ? (
+        <EditReservedSheet
+          key={editing.id}
+          person={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(result) => {
+            setEditing(null);
+            linkResult(result);
+          }}
+        />
+      ) : null}
       <RingSheet target={ringing} onClose={() => setRinging(null)} />
     </View>
   );
@@ -372,8 +440,9 @@ const styles = StyleSheet.create({
   where: { fontSize: 14, fontWeight: '700', color: HEADER_NAVY },
   linkSent: { fontSize: 12, fontWeight: '600', color: '#B45309' },
   dates: { fontSize: 12 },
-  removeBtn: { borderRadius: 999, backgroundColor: '#FDE2E2', paddingHorizontal: 12, paddingVertical: 8 },
-  removeText: { fontSize: 12, fontWeight: '800', color: '#B91C1C' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: 6 },
+  actionBtn: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  actionText: { fontSize: 12, fontWeight: '800' },
   callBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   filters: { gap: Spacing.sm, paddingTop: Spacing.sm },
   chipRow: { gap: Spacing.sm, paddingHorizontal: Spacing.md },

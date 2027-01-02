@@ -7,6 +7,7 @@ import {
   documentKindQuerySchema,
   MAX_PHOTO_BYTES,
   submitInviteSchema,
+  updateInviteSchema,
 } from '@atlease/shared';
 import express, { Router } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
@@ -22,10 +23,12 @@ import {
   createInvite,
   getPublicInvite,
   listInvites,
+  resendInvite,
   sendInviteOnWhatsApp,
   sendInviteOtp,
   inviteUrl,
   submitInvite,
+  updateInvite,
   uploadInviteDocument,
 } from './invites.service';
 import { confirmInviteCash, createInviteOrder, getInvitePayment, requestInviteCash, submittedInvite, verifyInviteOrder } from './invite-payment';
@@ -55,7 +58,23 @@ hostelInvitesRouter.get('/', requirePermission('student.read'), async (_req, res
   res.json({ data: await listInvites(getHostel(res)) });
 });
 
-hostelInvitesRouter.delete('/:inviteId', requirePermission('invite.cancel'), async (req, res) => {
+/** Corrects the name, number or dates. A new number gets a new link on WhatsApp. */
+hostelInvitesRouter.patch('/:inviteId', requirePermission('invite.manage'), async (req, res) => {
+  const inviteId = idParam(req.params.inviteId, 'Admission link');
+  const result = await updateInvite(getHostel(res), inviteId, parse(updateInviteSchema, req.body));
+  await audit(req, { action: 'invite.update', entityType: 'AdmissionInvite', entityId: inviteId, meta: { newLink: result.fresh !== null } });
+  res.json({ data: result });
+});
+
+/** Sends a new link to the same number; the old one stops working. */
+hostelInvitesRouter.post('/:inviteId/resend', requirePermission('invite.manage'), async (req, res) => {
+  const inviteId = idParam(req.params.inviteId, 'Admission link');
+  const result = await resendInvite(getHostel(res), inviteId);
+  await audit(req, { action: 'invite.resend', entityType: 'AdmissionInvite', entityId: inviteId });
+  res.json({ data: result });
+});
+
+hostelInvitesRouter.delete('/:inviteId', requirePermission('invite.manage'), async (req, res) => {
   const inviteId = idParam(req.params.inviteId, 'Admission link');
   await cancelInvite(getHostel(res), inviteId);
   await audit(req, { action: 'invite.cancel', entityType: 'AdmissionInvite', entityId: inviteId });

@@ -4,14 +4,17 @@ import {
   type CreatedInviteDTO,
   type CreateInviteInput,
   type InviteDTO,
+  type InviteLinkDTO,
   type PublicInviteDTO,
   type StudentDocumentKind,
   type SubmitInviteInput,
+  type UpdateInviteInput,
 } from '@atlease/shared';
 import { env } from '../../config/env';
 import { loadMembershipContext, type MembershipContext } from '../../lib/auth-context';
 import { randomToken, sha256 } from '../../lib/crypto';
 import { withTransaction } from '../../lib/db';
+import { logger } from '../../lib/logger';
 import { AppError, badRequest, conflict, notFound } from '../../lib/errors';
 import { idOf } from '../../lib/ids';
 import { sniffDocumentType, storage, storageKey } from '../../lib/storage';
@@ -29,6 +32,9 @@ type InviteLike = Pick<
 >;
 
 export const inviteUrl = (token: string) => `${env.PUBLIC_WEB_URL.replace(/\/$/, '')}/join/${token}`;
+
+const inviteMessage = (name: string, hostelName: string, link: string) =>
+  `Hi ${name}, your bed at ${hostelName} is reserved. Fill in your admission form here: ${link} (valid for ${INVITE_TTL_DAYS} days)`;
 
 function toInviteDTO(invite: InviteLike, bed: { id: string; label: string }): InviteDTO {
   return {
@@ -121,7 +127,7 @@ export async function createInvite(
   return {
     ...toInviteDTO(invite, { id: idOf(invite.bedId), label: bedLabel }),
     link,
-    message: `Hi ${input.name}, your bed at ${hostel.name} is reserved. Fill in your admission form here: ${link} (valid for ${INVITE_TTL_DAYS} days)`,
+    message: inviteMessage(input.name, hostel.name, link),
     whatsappReady: whatsappReady(),
   };
 }
@@ -139,6 +145,56 @@ export async function sendInviteOnWhatsApp(hostel: HostelDoc, inviteId: string, 
   await sendWhatsAppTemplate(invite.phone, { name: env.WHATSAPP_FORM_TEMPLATE, body: [invite.name, hostel.name], button: token });
   return { queued: true };
 }
+
+/**
+ * Corrects an open link and/or sends a new one. A new link replaces the old one (only its hash is
+ * stored, so the old one cannot be sent again). With a new number the papers already uploaded are
+ * dropped: they came from whoever had the wrong number.
+ */
+async function changeInvite(hostel: HostelDoc, inviteId: string, changes: UpdateInviteInput | null): Promise<InviteLinkDTO> {
+  const old = await AdmissionInvite.findOne({ _id: inviteId, hostelId: hostel._id }).lean();
+  if (!old) throw notFound('Admission link');
+  const closed = () => conflict('The form is already filled in, or the link is closed. Refresh the list.', 'INVITE_CLOSED');
+  if (old.status !== 'pending' || old.expiresAt <= new Date()) throw closed();
+
+  const newPhone = changes !== null && changes.phone !== old.phone;
+  const token = changes === null || newPhone ? randomToken() : null;
+  const invite = await AdmissionInvite.findOneAndUpdate(
+    { _id: old._id, status: 'pending', tokenHash: old.tokenHash },
+    {
+      $set: {
+        ...changes,
+        ...(token ? { tokenHash: sha256(token), expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 86_400_000) } : {}),
+        ...(newPhone ? { documents: [] } : {}),
+      },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!invite) throw closed();
+  if (newPhone) {
+    for (const d of old.documents) await storage.delete(d.key).catch((err: unknown) => logger.warn({ err }, 'Old invite paper not deleted'));
+  }
+  if (invite.name !== old.name) {
+    await Bed.updateOne({ _id: invite.bedId, heldForInviteId: invite._id }, { $set: { note: `Admission link sent to ${invite.name}` } });
+  }
+  const bed = await Bed.findById(invite.bedId).select('label').lean();
+  const dto = toInviteDTO(invite, { id: idOf(invite.bedId), label: bed?.label ?? '' });
+  if (!token) return { invite: dto, fresh: null };
+
+  // If WhatsApp fails the new link still works, and the app offers to share it another way.
+  const sentOnWhatsApp = await sendInviteOnWhatsApp(hostel, idOf(invite._id), token).then(
+    () => true,
+    (err: unknown) => {
+      logger.warn({ err, inviteId }, 'Admission link was not sent on WhatsApp');
+      return false;
+    },
+  );
+  const link = inviteUrl(token);
+  return { invite: dto, fresh: { link, message: inviteMessage(invite.name, hostel.name, link), sentOnWhatsApp } };
+}
+
+export const updateInvite = (hostel: HostelDoc, inviteId: string, input: UpdateInviteInput) => changeInvite(hostel, inviteId, input);
+export const resendInvite = (hostel: HostelDoc, inviteId: string) => changeInvite(hostel, inviteId, null);
 
 export async function listInvites(hostel: HostelDoc): Promise<InviteDTO[]> {
   await expireOldInvites({ hostelId: hostel._id });
