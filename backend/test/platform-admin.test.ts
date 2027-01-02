@@ -1,7 +1,7 @@
 import { todayISO, type HostelTransactionsDTO, type PlatformStaffDTO } from '@atlease/shared';
 import { describe, expect, it } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
-import { api, bearer, createOwner, login, nextPhone, setupHostel, studentInput, SUPER_ADMIN_PHONE } from './helpers';
+import { api, bearer, createOwner, login, nextPhone, setupHostel, studentInput, SUPER_ADMIN_PHONE, payOther } from './helpers';
 
 describe('super admin business pages', () => {
   it('lists staff per hostel and a hostel’s transactions by month', async () => {
@@ -38,7 +38,7 @@ describe('super admin business pages', () => {
       .set(bearer(owner.token))
       .send({ expectedCheckoutDate: '2099-12-31', student: input, bedId: sun.rooms[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()) })
       .expect(201);
-    await api().post(`/v1/students/${admitted.body.data.id}/payments`).set(bearer(owner.token)).send({ amount: 300_000, mode: 'upi' }).expect(201);
+    await payOther(owner.token, admitted.body.data.id, { amount: 300_000, mode: 'upi' });
 
     const tx = (await api().get(`${base}/hostels/${sun.hostel.id}/transactions`).set(bearer(admin.accessToken)).expect(200)).body
       .data as HostelTransactionsDTO;

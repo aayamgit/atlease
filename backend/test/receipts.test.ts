@@ -5,7 +5,7 @@ import { startOfMonth } from '../src/lib/dates';
 import { getSmsProvider, type ReceiptSms } from '../src/modules/auth/sms';
 import { notifyPaymentReceived } from '../src/modules/billing/receipt-notify';
 import { amountInWords } from '../src/modules/billing/receipt-pdf';
-import { api, bearer, createOwner, setupHostel, studentInput } from './helpers';
+import { api, bearer, createOwner, setupHostel, studentInput, payOther } from './helpers';
 
 describe('payment received: message and receipt PDF', () => {
   it('gives each receipt a PDF link and tells the tenant', async () => {
@@ -19,7 +19,7 @@ describe('payment received: message and receipt PDF', () => {
         .expect(201)
     ).body.data;
     const receipt = (
-      await api().post(`/v1/students/${student.id}/payments`).set(bearer(owner.token)).send({ amount: 1_150_000, mode: 'upi', reference: 'UTR998877' }).expect(201)
+      await payOther(owner.token, student.id, { amount: 1_150_000, mode: 'upi', reference: 'UTR998877' })
     ).body.data as ReceiptDTO;
     expect(receipt.pdfUrl).toMatch(/\/r\/[A-Za-z0-9_-]{16}$/);
 

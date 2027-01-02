@@ -7,6 +7,7 @@ import {
   createChargeSchema,
   discountSchema,
   duesQuerySchema,
+  otherPaymentConfirmSchema,
   paymentsQuerySchema,
   reasonOnlySchema,
   sendRemindersSchema,
@@ -15,7 +16,7 @@ import {
 import { Router } from 'express';
 import { audit } from '../../lib/audit';
 import { canAccessHostel, getAuth, getMembership, type MembershipContext } from '../../lib/auth-context';
-import { notFound } from '../../lib/errors';
+import { badRequest, notFound } from '../../lib/errors';
 import { idOf, idParam } from '../../lib/ids';
 import { parse } from '../../lib/validate';
 import { requirePermission, requireRole } from '../../middleware/auth';
@@ -23,9 +24,9 @@ import { Student } from '../../models/residents';
 import { createStudentOrder, verifyStudentOrder } from '../gateway/gateway.service';
 import { getDeposits, getMonthlyCollection } from './monthly';
 import { sendReminders } from '../reminders/reminders.service';
-import { confirmCashPayment, listCashCollectors, requestCashPayment } from './cash';
+import { confirmCashPayment, confirmOtherPayment, listCashCollectors, requestCashPayment, requestOtherPayment } from './cash';
 import { runBillingJobs } from './invoices';
-import { collectPayment, createCharge, discountInvoice, voidInvoice, voidPayment, waiveInvoice } from './payments';
+import { createCharge, discountInvoice, voidInvoice, voidPayment, waiveInvoice } from './payments';
 import { getCollectionsSummary, getDues, getInvoiceDTO, getPayments, getReceiptDTO, getStudentAccount } from './queries';
 
 async function assertStudentAccess(m: MembershipContext, studentId: string): Promise<void> {
@@ -46,15 +47,28 @@ billingRouter.get('/students/:studentId/account', requirePermission('fee.read'),
   res.json({ data: await getStudentAccount(m.organizationId, studentId) });
 });
 
-billingRouter.post('/students/:studentId/payments', requirePermission('payment.collect'), async (req, res) => {
+/** Old apps recorded UPI, cheque... here without an OTP. Nothing is recorded this way any more. */
+billingRouter.post('/students/:studentId/payments', requirePermission('payment.collect'), (_req, _res) => {
+  throw badRequest('This payment now needs an OTP. Please update the atLease app, then use Collect payment.', 'OTP_REQUIRED');
+});
+
+/* ------- UPI to another number, cheque...: confirmed by the owner's OTP ------- */
+
+billingRouter.post('/students/:studentId/payments/other-request', requirePermission('payment.collect'), async (req, res) => {
   const input = parse(collectPaymentSchema, req.body);
   const studentId = idParam(req.params.studentId, 'Student');
-  const receipt = await collectPayment(getMembership(req), getAuth(req).userId, studentId, input);
+  res.status(201).json({ data: await requestOtherPayment(getMembership(req), getAuth(req).userId, studentId, input, req.ip) });
+});
+
+billingRouter.post('/students/:studentId/payments/other-confirm', requirePermission('payment.collect'), async (req, res) => {
+  const input = parse(otherPaymentConfirmSchema, req.body);
+  const studentId = idParam(req.params.studentId, 'Student');
+  const receipt = await confirmOtherPayment(getMembership(req), getAuth(req).userId, studentId, input);
   await audit(req, {
     action: 'payment.collect',
     entityType: 'Payment',
     entityId: receipt.id,
-    meta: { studentId, amount: receipt.amount, mode: receipt.mode, receiptNumber: receipt.receiptNumber },
+    meta: { studentId, amount: receipt.amount, mode: receipt.mode, receiptNumber: receipt.receiptNumber, paidTo: receipt.paidTo, otp: true },
   });
   res.status(201).json({ data: receipt });
 });

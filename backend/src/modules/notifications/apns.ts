@@ -77,7 +77,7 @@ async function sendTo(host: string, tokens: string[], message: ApnsMessage): Pro
     ...(message.ttlMs !== undefined && { 'apns-expiration': String(Math.floor((Date.now() + message.ttlMs) / 1000)) }),
   };
   const payload = JSON.stringify({
-    aps: { alert: { title: message.title, body: message.body }, sound: 'default' },
+    aps: { alert: { title: message.title, body: message.body }, sound: 'atlease_alert.wav' },
     // expo-notifications hands the app what is under "body" as the notification's data.
     ...(message.data && { body: message.data }),
   });

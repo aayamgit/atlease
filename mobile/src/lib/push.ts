@@ -20,6 +20,9 @@ try {
   Notifications = null;
 }
 
+/** Also used by the server (push.service.ts). Android keeps a channel's sound for good: a new sound needs a new id. */
+const ALERT_CHANNEL = 'atlease_alerts';
+
 let currentToken: string | null = null;
 
 
@@ -28,11 +31,18 @@ export async function registerForPush(): Promise<void> {
   if (!Notifications || Platform.OS === 'web') return;
   try {
     if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', {
-        name: 'atLease',
-        importance: Notifications.AndroidImportance.HIGH,
+      // Pops up on the screen with our own loud tone; it still follows the phone's volume and silent mode.
+      await Notifications.setNotificationChannelAsync(ALERT_CHANNEL, {
+        name: 'Payments and alerts',
+        importance: Notifications.AndroidImportance.MAX,
+        sound: 'atlease_alert.wav',
+        enableVibrate: true,
+        vibrationPattern: [0, 400, 200, 400, 200, 400],
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
         lightColor: '#FCD34D',
       });
+      // The quiet channel of older versions.
+      await Notifications.deleteNotificationChannelAsync('default').catch(() => undefined);
       // Hostel Bell rings through the app's own native code (modules/hostel-bell).
       ensureBellChannel();
     }

@@ -4,7 +4,7 @@ import { notifyPaymentReceived } from '../src/modules/billing/receipt-notify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../src/config/env';
 import { WaMessage } from '../src/models/whatsapp';
-import { api, bearer, createOwner, nextPhone, setupHostel, studentInput } from './helpers';
+import { api, bearer, createOwner, nextPhone, setupHostel, studentInput, payOther } from './helpers';
 
 describe('admission link on WhatsApp', () => {
   afterEach(() => {
@@ -113,7 +113,7 @@ describe('admission link on WhatsApp', () => {
           }), bedId: (rooms as RoomDTO[])[0]!.beds[0]!.id, admissionDate: startOfMonth(todayISO()), expectedCheckoutDate: '2099-12-31' })
         .expect(201)
     ).body.data;
-    const receipt = (await api().post(`/v1/students/${student.id}/payments`).set(bearer(owner.token)).send({ amount: 1_150_000, mode: 'upi' }).expect(201))
+    const receipt = (await payOther(owner.token, student.id, { amount: 1_150_000, mode: 'upi' }))
       .body.data as ReceiptDTO;
     expect((await notifyPaymentReceived(receipt.id)).whatsapp).toBe('skipped');
 

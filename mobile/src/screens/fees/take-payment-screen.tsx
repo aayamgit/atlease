@@ -46,7 +46,8 @@ const sym = (ios: string, android: string) => ({ ios, android, web: android }) a
  * Taking a tenant's payment, also the last page of adding a tenant. Online opens Cashfree on this
  * phone. Cash asks who has the money (e.g. the warden gave it to the owner); it is recorded only
  * after that person gives the OTP sent to their phone, every time. Other is for money paid
- * elsewhere (UPI to another number, cheque...), written down with who got it and the day.
+ * elsewhere (UPI to another number, cheque...), written down with who got it and the day, and
+ * recorded after the owner's OTP.
  */
 export default function TakePaymentScreen() {
   const { studentId = '', from } = useLocalSearchParams<{ studentId: string; from?: string }>();
@@ -76,6 +77,8 @@ export default function TakePaymentScreen() {
   const [olderDate, setOlderDate] = useState('');
   const [details, setDetails] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /** The OTP sent to the owner for an Other payment, and the details it was asked for. */
+  const [otherRequest, setOtherRequest] = useState<{ sent: CashRequestDTO; details: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -163,6 +166,11 @@ export default function TakePaymentScreen() {
   };
 
   const kind = OTHER_KINDS.find((k) => k.value === otherKind) ?? OTHER_KINDS[0];
+  const otherDetails = JSON.stringify([amount, otherKind, paidTo, reference, day, olderDate, details]);
+  /** Any change to the details needs a new OTP. */
+  const otherOtp = method === 'other' && otherRequest?.details === otherDetails ? otherRequest.sent : null;
+
+  /** Other: an OTP goes to the owner; it records exactly the details it was asked for. */
   const saveOther = async () => {
     const paidOn = day === 'today' ? todayISO() : day === 'yesterday' ? addDaysISO(todayISO(), -1) : olderDate.trim();
     const parsed = collectPaymentSchema.safeParse({
@@ -186,7 +194,15 @@ export default function TakePaymentScreen() {
     if (!parsed.success || Object.keys(problems).length > 0) return;
     setBusy(true);
     try {
-      await done(await api.post<ReceiptDTO>(`/v1/students/${studentId}/payments`, parsed.data));
+      if (otherOtp) {
+        await done(
+          await api.post<ReceiptDTO>(`/v1/students/${studentId}/payments/other-confirm`, { confirmationId: otherOtp.confirmationId, otp: otp.trim() }),
+        );
+        return;
+      }
+      const sent = await api.post<CashRequestDTO>(`/v1/students/${studentId}/payments/other-request`, parsed.data);
+      setOtp('');
+      setOtherRequest({ sent, details: otherDetails });
     } catch (err) {
       setErrors(fieldErrors(err));
       setError(err instanceof ApiError ? err.message : 'Could not save the payment. Please try again.');
@@ -212,7 +228,9 @@ export default function TakePaymentScreen() {
             ? `Send OTP to ${collector.isYou ? 'my phone' : collector.name.split(' ')[0]}`
             : 'Choose who has the cash'
         : method === 'other'
-          ? 'Save and make receipt'
+          ? otherOtp
+            ? 'Confirm with OTP'
+            : 'Send OTP to owner'
           : 'Choose online, cash or other';
 
   return (
@@ -223,7 +241,7 @@ export default function TakePaymentScreen() {
           <View style={styles.footer}>
             <Button
               title={footerTitle}
-              disabled={!method || (method === 'online' && (!acc.onlinePayments || acc.outstanding <= 0)) || (waitingOtp && otp.trim().length !== OTP_LENGTH)}
+              disabled={!method || (method === 'online' && (!acc.onlinePayments || acc.outstanding <= 0)) || ((waitingOtp || otherOtp !== null) && otp.trim().length !== OTP_LENGTH)}
               loading={busy}
               onPress={() => void (method === 'online' ? payOnline() : method === 'other' ? saveOther() : cashNext())}
             />
@@ -270,6 +288,10 @@ export default function TakePaymentScreen() {
                 disabled={off}
                 onPress={() => {
                   setMethod(m.value);
+                  if (m.value !== method) {
+                    resetOtp();
+                    setOtherRequest(null);
+                  }
                   setError(null);
                 }}
                 style={[
@@ -420,6 +442,30 @@ export default function TakePaymentScreen() {
               multiline
               error={errors.remarks}
             />
+            {otherOtp ? (
+              <View style={styles.otpBox}>
+                <AppText>
+                  OTP sent to {otherOtp.collectorName} ({otherOtp.phoneMasked}). The payment is recorded only after this OTP.
+                </AppText>
+                <TextField
+                  label="OTP"
+                  value={otp}
+                  onChangeText={(v) => setOtp(v.replace(/\D/g, '').slice(0, OTP_LENGTH))}
+                  keyboardType="number-pad"
+                  placeholder={`${OTP_LENGTH}-digit OTP`}
+                  maxLength={OTP_LENGTH}
+                />
+                <Pressable hitSlop={8} onPress={() => setOtherRequest(null)}>
+                  <AppText variant="label" color="primary">
+                    Send a new OTP
+                  </AppText>
+                </Pressable>
+              </View>
+            ) : (
+              <AppText variant="caption" color="textSecondary">
+                An OTP goes to the phone of the owner. The payment is recorded only after that OTP.
+              </AppText>
+            )}
           </View>
         ) : null}
 

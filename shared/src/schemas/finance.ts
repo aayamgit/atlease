@@ -60,6 +60,10 @@ export const cashConfirmSchema = z.object({
 });
 export type CashConfirmInput = z.infer<typeof cashConfirmSchema>;
 
+/** From the Other payment's request; the OTP went to the owner and confirms exactly those details. */
+export const otherPaymentConfirmSchema = z.object({ confirmationId: objectIdSchema, otp: otpCodeSchema });
+export type OtherPaymentConfirmInput = z.infer<typeof otherPaymentConfirmSchema>;
+
 export const chargeItemSchema = z.object({
   category: z.enum(MANUAL_CHARGE_CATEGORIES),
   description: z.string().trim().min(2).max(120),

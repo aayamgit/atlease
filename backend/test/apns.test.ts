@@ -54,7 +54,7 @@ describe('iPhone notifications', () => {
 
     const { headers, body } = live.find((s) => s.token === 'good')!;
     expect(headers).toMatchObject({ 'apns-topic': 'com.atlease.app', 'apns-push-type': 'alert' });
-    expect(body).toEqual({ aps: { alert: { title: 'Rent due', body: 'Pay now' }, sound: 'default' }, body: { kind: 'rent_due' } });
+    expect(body).toEqual({ aps: { alert: { title: 'Rent due', body: 'Pay now' }, sound: 'atlease_alert.wav' }, body: { kind: 'rent_due' } });
     const token = String(headers.authorization).replace('bearer ', '');
     expect(decodeProtectedHeader(token)).toMatchObject({ alg: 'ES256', kid: 'KEY1234567' });
     expect(decodeJwt(token).iss).toBe('TEAM123456');

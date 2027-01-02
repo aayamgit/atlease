@@ -239,6 +239,7 @@ export const GatewayOrder = model('GatewayOrder', gatewayOrderSchema);
 /**
  * Cash a tenant handed to someone other than the person recording it, waiting for that person's
  * OTP. The amount and the person are fixed here, so an OTP confirms exactly this payment.
+ * Also used for money paid elsewhere (`other`), which the owner confirms.
  */
 const cashConfirmationSchema = new Schema(
   {
@@ -248,6 +249,20 @@ const cashConfirmationSchema = new Schema(
     collectorMembershipId: { type: ObjectId, ref: 'Membership', required: true },
     collectorUserId: { type: ObjectId, ref: 'User', required: true },
     requestedBy: { type: ObjectId, ref: 'User', required: true },
+    /** Set for UPI to another number, cheque...: what will be recorded. Empty for cash. */
+    other: {
+      type: new Schema(
+        {
+          mode: { type: String, enum: PAYMENT_MODES, required: true },
+          paidTo: { type: String },
+          reference: { type: String },
+          paidOn: { type: String, required: true },
+          remarks: { type: String },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     expiresAt: { type: Date, required: true },
     usedAt: { type: Date, default: null },
     paymentId: { type: ObjectId, ref: 'Payment' },

@@ -84,3 +84,10 @@ export function studentInput(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+/** Records a payment made by UPI, cheque... the way the app does: details, then the owner's OTP. */
+export async function payOther(token: string, studentId: string, body: Record<string, unknown>) {
+  const url = `/v1/students/${studentId}/payments`;
+  const asked = await api().post(`${url}/other-request`).set(bearer(token)).send(body).expect(201);
+  return api().post(`${url}/other-confirm`).set(bearer(token)).send({ confirmationId: asked.body.data.confirmationId, otp: TEST_OTP }).expect(201);
+}

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { startOfMonth } from '../src/lib/dates';
 import { getSmsProvider, type ReminderSms } from '../src/modules/auth/sms';
 import { monthsLabel, runAutoReminders } from '../src/modules/reminders/reminders.service';
-import { api, bearer, createOwner, setupHostel, studentInput, TEST_OTP } from './helpers';
+import { api, bearer, createOwner, setupHostel, studentInput, TEST_OTP, payOther } from './helpers';
 
 describe('rent reminders with a payment link', () => {
   it('reminds only tenants who owe, and the link takes cash with the collector’s OTP', async () => {
@@ -19,7 +19,7 @@ describe('rent reminders with a payment link', () => {
       ).body.data.id as string;
     await admit('Owing Om', rooms[0]!.beds[0]!.id);
     const payer = await admit('Paid Pooja', rooms[0]!.beds[1]!.id);
-    await api().post(`/v1/students/${payer}/payments`).set(bearer(owner.token)).send({ amount: 1_150_000, mode: 'upi' }).expect(201);
+    await payOther(owner.token, payer, { amount: 1_150_000, mode: 'upi' });
 
     const sent: Array<{ phone: string; reminder: ReminderSms }> = [];
     const spy = vi.spyOn(getSmsProvider(), 'sendReminder').mockImplementation(async (phone, reminder) => {

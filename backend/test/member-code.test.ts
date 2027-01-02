@@ -1,6 +1,6 @@
 import { todayISO, type SessionInfoDTO, type StaffDTO, type StudentDetailDTO } from '@atlease/shared';
 import { describe, expect, it } from 'vitest';
-import { api, bearer, createOwner, nextPhone, setupHostel, studentInput } from './helpers';
+import { api, bearer, createOwner, nextPhone, setupHostel, studentInput, payOther } from './helpers';
 
 async function admit(token: string, hostelId: string, bedId: string) {
   const res = await api()
@@ -14,7 +14,7 @@ async function admit(token: string, hostelId: string, bedId: string) {
 const detail = async (token: string, id: string) =>
   (await api().get(`/v1/students/${id}`).set(bearer(token)).expect(200)).body.data as StudentDetailDTO;
 const pay = (token: string, id: string, amount = 100_000) =>
-  api().post(`/v1/students/${id}/payments`).set(bearer(token)).send({ amount, mode: 'upi' }).expect(201);
+  payOther(token, id, { amount, mode: 'upi' });
 
 describe('member IDs', () => {
   it('go to the owner, then staff, then tenants at their first payment, in one series per hostel', async () => {

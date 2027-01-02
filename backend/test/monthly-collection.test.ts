@@ -1,7 +1,7 @@
 import { todayISO, type DepositsDTO, type MonthlyCollectionDTO } from '@atlease/shared';
 import { describe, expect, it } from 'vitest';
 import { addMonths, startOfMonth } from '../src/lib/dates';
-import { api, bearer, createOwner, setupHostel, studentInput } from './helpers';
+import { api, bearer, createOwner, setupHostel, studentInput, payOther } from './helpers';
 
 const RENT = 650_000;
 const CAUTION = 500_000;
@@ -40,7 +40,7 @@ describe('payments page: month by month, deposits apart', () => {
 
     // Arjun pays everything in one go this month: October, November and December are all settled.
     const pay = (id: string, amount: number) =>
-      api().post(`/v1/students/${id}/payments`).set(bearer(owner.token)).send({ amount, mode: 'upi' }).expect(201);
+      payOther(owner.token, id, { amount, mode: 'upi' });
     await pay(old, 3 * RENT + CAUTION);
     // Bina pays only her deposit: rent still due.
     await pay(fresh, CAUTION);

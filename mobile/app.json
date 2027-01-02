@@ -70,7 +70,8 @@
         "expo-notifications",
         {
           "color": "#1F2266",
-          "sounds": ["./assets/sounds/hostel_bell.wav"]
+          "sounds": ["./assets/sounds/hostel_bell.wav", "./assets/sounds/atlease_alert.wav"],
+          "defaultChannel": "atlease_alerts"
         }
       ]
     ],

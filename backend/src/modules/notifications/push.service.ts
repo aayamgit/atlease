@@ -40,6 +40,8 @@ export interface PushMessage {
   ring?: boolean;
 }
 
+/** The app's loud channel (mobile/src/lib/push.ts). App versions without it show the message the old way. */
+const ALERT_CHANNEL = 'atlease_alerts';
 const BELL_TTL_MS = 5 * 60_000;
 
 export interface PushResult {
@@ -86,7 +88,7 @@ export async function sendPushToUsers(userIds: string[], message: PushMessage): 
             tokens: batch,
             notification: { title: message.title, body: message.body },
             ...(message.data ? { data: message.data } : {}),
-            android: { priority: 'high' },
+            android: { priority: 'high', notification: { channelId: ALERT_CHANNEL, sound: 'atlease_alert' } },
           },
     );
     sent += response.successCount;

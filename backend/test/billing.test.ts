@@ -2,7 +2,7 @@ import { addDaysISO, todayISO, type InvoiceDTO, type ReceiptDTO, type StudentAcc
 import { describe, expect, it } from 'vitest';
 import { addMonths, daysInMonth, startOfMonth } from '../src/lib/dates';
 import { activateDueReservations, applyLateFees, generateRentInvoices } from '../src/modules/billing/invoices';
-import { api, bearer, createOwner, login, nextPhone, setupHostel, studentInput } from './helpers';
+import { api, bearer, createOwner, login, nextPhone, setupHostel, studentInput, payOther } from './helpers';
 
 const today = todayISO();
 const thisMonthStart = startOfMonth(today);
@@ -51,11 +51,7 @@ describe('collecting payments', () => {
     expect((await account(owner.token, student.id)).outstanding).toBe(1_150_000);
 
     const receipt = (
-      await api()
-        .post(`/v1/students/${student.id}/payments`)
-        .set(bearer(owner.token))
-        .send({ amount: 1_300_000, mode: 'upi', remarks: 'Paid at reception' })
-        .expect(201)
+      await payOther(owner.token, student.id, { amount: 1_300_000, mode: 'upi', remarks: 'Paid at reception' })
     ).body.data as ReceiptDTO;
     expect(receipt.receiptNumber).toMatch(/^RCPT\/\d{4}-\d{2}\/00001$/);
     expect(receipt.allocations.map((a) => a.amount)).toEqual([500_000, 650_000]);
@@ -79,11 +75,11 @@ describe('collecting payments', () => {
     const { hostel, rooms } = await setupHostel(owner.token);
     const student = await admit(owner.token, hostel.id, rooms[0]!.beds[0]!.id, thisMonthStart);
     const paidOn = addDaysISO(today, -1);
-    const pay = async (body: object) =>
-      (await api().post(`/v1/students/${student.id}/payments`).set(bearer(owner.token)).send(body).expect(201)).body.data as ReceiptDTO;
+    const pay = async (body: Record<string, unknown>) =>
+      (await payOther(owner.token, student.id, body)).body.data as ReceiptDTO;
 
     const upi = await pay({ amount: 100_000, mode: 'upi', paidTo: 'Ramesh 9876543210', reference: 'UTR1', paidOn, remarks: 'Sent by her father' });
-    expect(upi).toMatchObject({ mode: 'upi', paidTo: 'Ramesh 9876543210', reference: 'UTR1', remarks: 'Sent by her father' });
+    expect(upi).toMatchObject({ mode: 'upi', paidTo: 'Ramesh 9876543210', reference: 'UTR1', remarks: 'Sent by her father · Confirmed by Ravi Sharma with OTP' });
     expect(upi.paidAt.slice(0, 10)).toBe(paidOn);
     const cheque = await pay({ amount: 50_000, mode: 'cheque', paidTo: 'Hostel trust', reference: '004512' });
     expect(cheque).toMatchObject({ mode: 'cheque', paidTo: 'Hostel trust' });
@@ -95,9 +91,9 @@ describe('collecting payments', () => {
     const owner = await createOwner();
     const { hostel, rooms } = await setupHostel(owner.token);
     const student = await admit(owner.token, hostel.id, rooms[0]!.beds[0]!.id, thisMonthStart);
-    await api().post(`/v1/students/${student.id}/payments`).set(bearer(owner.token)).send({ amount: 0, mode: 'upi' }).expect(400);
+    await api().post(`/v1/students/${student.id}/payments/other-request`).set(bearer(owner.token)).send({ amount: 0, mode: 'upi' }).expect(400);
     const future = await api()
-      .post(`/v1/students/${student.id}/payments`)
+      .post(`/v1/students/${student.id}/payments/other-request`)
       .set(bearer(owner.token))
       .send({ amount: 10_000, mode: 'upi', paidOn: addDaysISO(today, 2) })
       .expect(400);
@@ -153,11 +149,7 @@ describe('who may do what with money', () => {
     const cook = await staff('mess_staff');
 
     const receipt = (
-      await api()
-        .post(`/v1/students/${student.id}/payments`)
-        .set(bearer(accountant))
-        .send({ amount: 500_000, mode: 'upi', reference: 'UTR123456' })
-        .expect(201)
+      await payOther(accountant, student.id, { amount: 500_000, mode: 'upi', reference: 'UTR123456' })
     ).body.data as ReceiptDTO;
     expect(receipt.collectedBy?.name).toBe('Test accountant');
 
@@ -167,9 +159,9 @@ describe('who may do what with money', () => {
     await api().get(`/v1/invoices/${anyInvoice.id}`).set(bearer(cook)).expect(403);
     const fetched = await api().get(`/v1/invoices/${anyInvoice.id}`).set(bearer(accountant)).expect(200);
     expect(fetched.body.data).toMatchObject({ id: anyInvoice.id, number: anyInvoice.number });
-    await api().post(`/v1/students/${student.id}/payments`).set(bearer(cook)).send({ amount: 100, mode: 'upi' }).expect(403);
+    await api().post(`/v1/students/${student.id}/payments/other-request`).set(bearer(cook)).send({ amount: 100, mode: 'upi' }).expect(403);
     // Wardens may collect: a bad amount gets past the permission check and fails as invalid.
-    await api().post(`/v1/students/${student.id}/payments`).set(bearer(warden)).send({ amount: 0, mode: 'upi' }).expect(400);
+    await api().post(`/v1/students/${student.id}/payments/other-request`).set(bearer(warden)).send({ amount: 0, mode: 'upi' }).expect(400);
 
     const rent = (await account(owner.token, student.id)).invoices.find((i) => i.kind === 'rent')!;
     await api()
@@ -227,7 +219,7 @@ describe('collections reports', () => {
     const { hostel, rooms } = await setupHostel(owner.token);
     const paying = await admit(owner.token, hostel.id, rooms[0]!.beds[0]!.id, thisMonthStart);
     const late = await admit(owner.token, hostel.id, rooms[1]!.beds[0]!.id, thisMonthStart);
-    await api().post(`/v1/students/${paying.id}/payments`).set(bearer(owner.token)).send({ amount: 1_150_000, mode: 'upi' }).expect(201);
+    await payOther(owner.token, paying.id, { amount: 1_150_000, mode: 'upi' });
     await api()
       .post(`/v1/students/${late.id}/invoices`)
       .set(bearer(owner.token))
